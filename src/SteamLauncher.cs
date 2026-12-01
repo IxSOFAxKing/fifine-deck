@@ -148,39 +148,118 @@ static class SteamLibrary
         return m.Success ? m.Groups[1].Value : null;
     }
 
-    // Portrait artwork: Steam's own cache first, then our download cache, then download it once
-    public static Image LoadArt(string appId)
+    // Artwork, best first:
+    //   1. portrait cover from Steam's own cache (old and new folder layouts)
+    //   2. our saved copy of a cover downloaded earlier
+    //   3. the cover's real address from Steam's store service (newer games keep art in hashed folders)
+    //   4. the classic cover addresses
+    //   5. the wide "header" picture (local, then online), shown letterboxed
+    // Anything that still has no art gets written to %TEMP%\AdamDeckSteamArt.log for troubleshooting.
+    public static Image LoadArt(string appId, string name)
+    {
+        List<string> tried = new List<string>();
+        string cacheDir = null;
+        try { cacheDir = Path.Combine(SteamPath(), @"appcache\librarycache"); } catch { }
+
+        Image img = LocalArt(cacheDir, appId, new[] { "library_600x900_2x*.jpg", "library_600x900*.jpg", "library_capsule_2x*.jpg", "library_capsule*.jpg" }, true, tried);
+        if (img != null) return img;
+
+        string mine = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"SonarOSD\steam-art");
+        Directory.CreateDirectory(mine);
+        string portraitFile = Path.Combine(mine, appId + "_p.jpg");
+        string headerFile = Path.Combine(mine, appId + "_h.jpg");
+        if (File.Exists(portraitFile)) { try { return Read(portraitFile); } catch { } }
+
+        List<string> urls = new List<string>();
+        string header = null;
+        StoreAssetUrls(appId, urls, ref header, tried);
+        urls.Add("https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + appId + "/library_600x900_2x.jpg");
+        urls.Add("https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + appId + "/library_600x900.jpg");
+        urls.Add("https://cdn.cloudflare.steamstatic.com/steam/apps/" + appId + "/library_600x900.jpg");
+        foreach (string u in urls) { img = Download(u, portraitFile, tried); if (img != null) return img; }
+
+        img = LocalArt(cacheDir, appId, new[] { "header*.jpg", "library_hero*.jpg" }, true, tried);
+        if (img != null) return img;
+        if (File.Exists(headerFile)) { try { return Read(headerFile); } catch { } }
+        List<string> hurls = new List<string>();
+        if (header != null) hurls.Add(header);
+        hurls.Add("https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + appId + "/header.jpg");
+        hurls.Add("https://cdn.cloudflare.steamstatic.com/steam/apps/" + appId + "/header.jpg");
+        foreach (string u in hurls) { img = Download(u, headerFile, tried); if (img != null) return img; }
+
+        try
+        {
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "AdamDeckSteamArt.log"),
+                DateTime.Now.ToString("HH:mm:ss") + "  no art for " + appId + " (" + name + ")\r\n    tried: " + string.Join("\r\n           ", tried.ToArray()) + "\r\n");
+        }
+        catch { }
+        return null;
+    }
+
+    static Image LocalArt(string cacheDir, string appId, string[] patterns, bool flatToo, List<string> tried)
+    {
+        if (cacheDir == null || !Directory.Exists(cacheDir)) { tried.Add("(no Steam librarycache folder)"); return null; }
+        try
+        {
+            string sub = Path.Combine(cacheDir, appId);
+            foreach (string pat in patterns)
+            {
+                if (flatToo)
+                {
+                    // old layout: librarycache\<appid>_library_600x900.jpg
+                    foreach (string f in Directory.GetFiles(cacheDir, appId + "_" + pat)) { tried.Add(f); try { return Read(f); } catch { } }
+                }
+                // new layout: librarycache\<appid>\...\library_600x900.jpg (sometimes inside a hashed folder)
+                if (Directory.Exists(sub))
+                    foreach (string f in Directory.GetFiles(sub, pat, SearchOption.AllDirectories)) { tried.Add(f); try { return Read(f); } catch { } }
+            }
+            tried.Add(sub + (Directory.Exists(sub) ? " (no matching pictures)" : " (folder missing)"));
+        }
+        catch (Exception ex) { tried.Add("local cache error: " + ex.Message); }
+        return null;
+    }
+
+    // Ask Steam's store service where this game's cover and header live (no login needed)
+    static void StoreAssetUrls(string appId, List<string> urls, ref string header, List<string> tried)
     {
         try
         {
-            string cacheDir = Path.Combine(SteamPath(), @"appcache\librarycache");
-            string[] direct = { Path.Combine(cacheDir, appId + "_library_600x900.jpg"), Path.Combine(cacheDir, appId + @"\library_600x900.jpg") };
-            foreach (string f in direct) if (File.Exists(f)) return Read(f);
-            string sub = Path.Combine(cacheDir, appId);
-            if (Directory.Exists(sub))
-                foreach (string f in Directory.GetFiles(sub, "library_600x900*.jpg", SearchOption.AllDirectories)) return Read(f);
-        }
-        catch { }
-
-        string mine = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"SonarOSD\steam-art");
-        string file = Path.Combine(mine, appId + ".jpg");
-        if (File.Exists(file)) { try { return Read(file); } catch { } }
-        Directory.CreateDirectory(mine);
-        string[] urls = {
-            "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + appId + "/library_600x900.jpg",
-            "https://cdn.cloudflare.steamstatic.com/steam/apps/" + appId + "/library_600x900.jpg",
-            "https://cdn.cloudflare.steamstatic.com/steam/apps/" + appId + "/header.jpg" };
-        foreach (string u in urls)
-        {
-            try
+            string q = "{\"ids\":[{\"appid\":" + appId + "}],\"context\":{\"language\":\"english\",\"country_code\":\"US\"},\"data_request\":{\"include_assets\":true}}";
+            string url = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + Uri.EscapeDataString(q);
+            tried.Add(url);
+            string json;
+            using (WebClient wc = new WebClient()) { wc.Headers[HttpRequestHeader.UserAgent] = "AdamDeck"; json = wc.DownloadString(url); }
+            Dictionary<string, object> root = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+            Dictionary<string, object> resp = Get(root, "response") as Dictionary<string, object>;
+            object[] items = Get(resp, "store_items") as object[];
+            if (items == null || items.Length == 0) return;
+            Dictionary<string, object> assets = Get(items[0] as Dictionary<string, object>, "assets") as Dictionary<string, object>;
+            if (assets == null) return;
+            string fmt = Get(assets, "asset_url_format") as string;
+            if (fmt == null) return;
+            foreach (string key in new[] { "library_capsule_2x", "library_capsule" })
             {
-                using (WebClient wc = new WebClient()) wc.DownloadFile(u, file);
-                return Read(file);
+                string fn = Get(assets, key) as string;
+                if (!string.IsNullOrEmpty(fn)) urls.Add("https://shared.cloudflare.steamstatic.com/store_item_assets/" + fmt.Replace("${FILENAME}", fn));
             }
-            catch { try { File.Delete(file); } catch { } }
+            string h = Get(assets, "header") as string;
+            if (!string.IsNullOrEmpty(h)) header = "https://shared.cloudflare.steamstatic.com/store_item_assets/" + fmt.Replace("${FILENAME}", h);
         }
-        return null;
+        catch (Exception ex) { tried.Add("store service failed: " + ex.Message); }
     }
+
+    static Image Download(string url, string file, List<string> tried)
+    {
+        tried.Add(url);
+        try
+        {
+            using (WebClient wc = new WebClient()) { wc.Headers[HttpRequestHeader.UserAgent] = "AdamDeck"; wc.DownloadFile(url, file); }
+            return Read(file);
+        }
+        catch { try { File.Delete(file); } catch { } return null; }
+    }
+
+    static object Get(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) ? v : null; }
 
     static Image Read(string f)
     {
@@ -283,7 +362,7 @@ class LibraryOverlay : Form
             {
                 if (IsDisposed) return;
                 if (g.Art != null) continue;
-                Image img = SteamLibrary.LoadArt(g.AppId);
+                Image img = SteamLibrary.LoadArt(g.AppId, g.Name);
                 if (img == null) continue;
                 try { BeginInvoke((MethodInvoker)delegate { g.Art = img; Invalidate(); }); } catch { return; }
             }
@@ -382,7 +461,18 @@ class LibraryOverlay : Form
         using (GraphicsPath p = Round(rf, rad))
         {
             g.SetClip(p);
-            if (game.Art != null)
+            if (game.Art != null && game.Art.Width > game.Art.Height)
+            {
+                // wide header art: blurred, dimmed fill behind, the full picture centered
+                float sc = Math.Max(rf.Width / game.Art.Width, rf.Height / game.Art.Height);
+                float w = game.Art.Width * sc, h = game.Art.Height * sc;
+                using (Bitmap tiny = new Bitmap(game.Art, Math.Max(1, game.Art.Width / 24), Math.Max(1, game.Art.Height / 24)))
+                    g.DrawImage(tiny, rf.X + (rf.Width - w) / 2, rf.Y + (rf.Height - h) / 2, w, h);
+                using (SolidBrush dimmer = new SolidBrush(Color.FromArgb(110, 0, 0, 0))) g.FillPath(dimmer, p);
+                float fw = rf.Width, fh = fw * game.Art.Height / game.Art.Width;
+                g.DrawImage(game.Art, rf.X, rf.Y + (rf.Height - fh) / 2, fw, fh);
+            }
+            else if (game.Art != null)
             {
                 float sc = Math.Max(rf.Width / game.Art.Width, rf.Height / game.Art.Height);
                 float w = game.Art.Width * sc, h = game.Art.Height * sc;
