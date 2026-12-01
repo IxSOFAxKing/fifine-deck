@@ -36,8 +36,6 @@
   <div class="row" id="levelsRow"><label class="l">Levels</label><input id="levels" type="text" placeholder="100, 70, 40, 10"></div>
   <div class="hint" id="levelsHint">Tap = next level, hold = previous one.</div>
 
-  <div class="row"><label class="l">Twinkle Tray</label><input id="twinkle" type="checkbox" style="flex:none"><span style="margin-left:6px">Go through Twinkle Tray when it's running</span></div>
-
   <div class="row"><label class="l">Key shows</label>
     <select id="look">
       <option value="auto">Automatic</option>
@@ -54,11 +52,10 @@
     </select></div>
 
   <div class="hint" style="margin-left:0">
-    <b>Twinkle Tray</b> displays are changed through Twinkle Tray itself, so its sliders always match and only one
-    program ever talks to the monitor. <b>Hardware</b> displays are changed directly (when Twinkle Tray isn't running).
-    <b style="color:#e0a050">Software</b> displays don't accept brightness commands, so they're dimmed with a dark layer instead.
-    That can only make them darker than their own setting, and exclusive-fullscreen games cover it.
-    To get hardware control on a monitor, turn on <i>DDC/CI</i> in its own on-screen menu, then press Rescan.
+    <b>Twinkle Tray</b> displays are changed only through Twinkle Tray: this plugin never talks to a monitor itself,
+    so Twinkle Tray needs to be running. Its sliders always match.
+    <b style="color:#e0a050">Software</b> displays are ones Twinkle Tray can't control, so they're dimmed with a dark layer
+    instead. That can only make them darker than their own setting, and exclusive-fullscreen games cover it.
   </div>
 
   <script>
@@ -99,7 +96,7 @@
         row.appendChild(cb);
         row.insertAdjacentHTML("beforeend",
           '<span class="num">' + d.number + '</span><span class="nm">' + esc(d.name) + (d.primary ? ' <span class="tag">main</span>' : '') +
-          '</span><span class="tag' + (d.hardware ? '' : ' sw') + '">' + (d.hardware ? (d.twinkle ? 'Twinkle Tray' : 'Hardware') : 'Software') + ' · ' + d.level + '%</span>');
+          '</span><span class="tag' + (d.hardware ? '' : ' sw') + '">' + (d.hardware ? (d.known ? 'Twinkle Tray' : 'Twinkle Tray (closed)') : 'Software') + ' · ' + d.level + '%</span>');
         box.appendChild(row);
       });
       rows();
@@ -116,7 +113,6 @@
 
     function fill() {
       F.forEach(function (k) { document.getElementById(k).value = settings[k] !== undefined ? settings[k] : DEF[k]; });
-      document.getElementById("twinkle").checked = settings.twinkle !== "false";
       drawList(); rows();
     }
     function rows() {
@@ -135,13 +131,12 @@
     function save() {
       F.forEach(function (k) { settings[k] = document.getElementById(k).value.trim(); });
       if (!settings.displays) settings.displays = "all";
-      settings.twinkle = document.getElementById("twinkle").checked ? "true" : "false";
+      delete settings.twinkle;
       rows();
       if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
     }
     document.addEventListener("DOMContentLoaded", function () {
       F.forEach(function (k) { var el = document.getElementById(k); el.addEventListener("change", save); el.addEventListener("input", save); });
-      document.getElementById("twinkle").addEventListener("change", save);
       document.getElementById("all").addEventListener("change", function () {
         settings.displays = "all"; delete settings.displayNames; drawList(); save();
       });
