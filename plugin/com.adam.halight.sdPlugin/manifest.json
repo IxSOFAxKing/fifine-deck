@@ -134,6 +134,19 @@
       "PropertyInspectorPath": "pi/gauge.html"
     },
     {
+      "Icon": "images/mediaAction",
+      "Name": "HA Media",
+      "States": [
+        {
+          "Image": "images/mediaKey"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Control a Home Assistant media player: play/pause, skip, volume, mute, power, with now-playing artwork",
+      "UUID": "com.adam.halight.media",
+      "PropertyInspectorPath": "pi/media.html"
+    },
+    {
       "Icon": "images/pcAction",
       "Name": "PC Monitor",
       "States": [

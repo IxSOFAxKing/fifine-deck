@@ -14,6 +14,7 @@ Windows 11-style popup.
 | **Light Toggle** | On / off (key shows state) | - |
 | **HA Entity** | Any Home Assistant service, live on/off icons | Optional second service, or "hold to confirm" |
 | **HA Gauge** | Live value on the key (print progress, temperatures, any sensor) | - |
+| **HA Media** | Play/pause, skip, volume (repeats), mute or power - your choice; shows now-playing artwork | A second action of your choice |
 | **PC Monitor** | Opens Task Manager | - (shows live CPU / GPU / RAM usage, temps, VRAM, power with a graph) |
 | **Deck Update** | Check for updates | Install the update |
 

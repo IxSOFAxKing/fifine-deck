@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="row"><label class="l">Player</label><input id="entity" type="text" placeholder="Start typing, e.g. media_player.desk_tv_2"></div>
+  <div class="row"><label class="l">Show</label>
+    <select id="display"><option value="artwork">Now playing (artwork + title)</option><option value="icon">Just the button's symbol</option></select></div>
+  <div class="row"><label class="l">Tap</label><select id="tap"><option value="play_pause">Play / pause</option><option value="next">Next</option><option value="previous">Previous</option>
+      <option value="volume_up">Volume up (repeats)</option><option value="volume_down">Volume down (repeats)</option>
+      <option value="mute">Mute / unmute</option><option value="power">Power on / off</option></select></div>
+  <div class="row"><label class="l">Hold</label><select id="hold"><option value="none">Nothing</option><option value="play_pause">Play / pause</option><option value="next">Next</option><option value="previous">Previous</option>
+      <option value="volume_up">Volume up (repeats)</option><option value="volume_down">Volume down (repeats)</option>
+      <option value="mute">Mute / unmute</option><option value="power">Power on / off</option></select></div>
+  <div class="row"><label class="l">Volume step</label><input id="step" type="number" min="1" max="25" value="5" style="width:60px;flex:none"><span style="margin-left:6px">%</span></div>
+  <div class="row"><label class="l">Label</label><input id="label" type="text" placeholder="(optional) shown when nothing is playing"></div>
+  <div class="row"><label class="l">Color</label><select id="color"><option value="cyan">Cyan</option><option value="red">Red</option><option value="orange">Orange</option><option value="yellow">Yellow</option><option value="green">Green</option><option value="teal">Teal</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="pink">Pink</option><option value="ice">Ice</option><option value="gold">Gold</option><option value="rainbow">Rainbow</option></select></div>
+  <div class="hint" style="margin-left:0">Volume buttons keep going while held and show the volume popup.
+  Players that don't report their volume (some TVs) use their own up/down steps instead.</div>
+  <hr style="border:none;border-top:1px solid #444;margin:14px 0 6px">
+  <div class="hint" style="margin-left:0">Home Assistant connection (shared by every button)</div>
+  <div class="row"><label class="l">Address</label><input id="url" type="text" placeholder="http://homeassistant.local:8123"></div>
+  <div class="row"><label class="l">Token</label><input id="token" type="password" placeholder="Long-lived access token"></div>
+  <div class="hint">Create one in Home Assistant: your profile &rarr; Security &rarr; Long-lived access tokens.</div>
+  <div class="hint"><span id="listStatus"></span> <a href="#" id="reload" style="color:#ffb400">Reload list</a></div>
+  <script src="ha.js"></script>
+  <script>
+    var F = ["entity", "display", "tap", "hold", "step", "label", "color"];
+    var DEF = { display: "artwork", tap: "play_pause", hold: "next", step: "5", label: "", color: "cyan", entity: "" };
+    function fillButton() { F.forEach(function (k) { document.getElementById(k).value = settings[k] !== undefined ? settings[k] : DEF[k]; }); }
+    function saveButton() { F.forEach(function (k) { settings[k] = document.getElementById(k).value.trim(); }); sendButton(); }
+    document.addEventListener("DOMContentLoaded", function () {
+      wire(F, saveButton);
+      combo("entity", function () { return entityOptions("media_player"); });
+    });
+  </script>
+</body></html>

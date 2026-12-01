@@ -130,6 +130,7 @@ static partial class HALightPlugin
         if (ev == "sendToPlugin") { HandlePropertyInspector(action, context, payload); return; }
         if (action == EntityAction) { HandleEntityEvent(ev, context, settings); return; }
         if (action == GaugeAction) { HandleGaugeEvent(ev, context, settings); return; }
+        if (action == MediaAction) { HandleMediaEvent(ev, context, settings); return; }
         if (action == ToggleAction)
         {
             // Press = on/off. The key's two images follow the light's real state, like an entity button.

@@ -165,6 +165,12 @@ static partial class HALightPlugin
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
             g.Clear(Color.FromArgb(8, 8, 10));
+            Border(g, c);
+            return bmp;
+        }
+
+        static void Border(Graphics g, Color[] c)
+        {
             using (GraphicsPath p = Round(new RectangleF(7.5f, 7.5f, N - 15, N - 15), 22))
             {
                 foreach (int[] layer in new[] { new[] { 14, 18 }, new[] { 9, 45 }, new[] { 4, 255 } })   // glow, then crisp line
@@ -181,7 +187,108 @@ static partial class HALightPlugin
                     }
                 }
             }
-            return bmp;
+        }
+
+        // ---- simple media symbols, drawn as shapes so they never depend on a font ----
+        static void MediaGlyph(Graphics g, string kind, RectangleF r, Color col)
+        {
+            float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2, s = Math.Min(r.Width, r.Height) / 2;
+            using (SolidBrush b = new SolidBrush(col))
+            using (Pen p = new Pen(col, s * 0.22f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            {
+                switch (kind)
+                {
+                    case "play":
+                        g.FillPolygon(b, new[] { new PointF(cx - s * 0.55f, cy - s * 0.75f), new PointF(cx - s * 0.55f, cy + s * 0.75f), new PointF(cx + s * 0.8f, cy) });
+                        break;
+                    case "pause":
+                        g.FillRectangle(b, cx - s * 0.6f, cy - s * 0.7f, s * 0.42f, s * 1.4f);
+                        g.FillRectangle(b, cx + s * 0.18f, cy - s * 0.7f, s * 0.42f, s * 1.4f);
+                        break;
+                    case "next":
+                    case "previous":
+                    {
+                        float d = kind == "next" ? 1 : -1;
+                        g.FillPolygon(b, new[] { new PointF(cx - d * s * 0.75f, cy - s * 0.65f), new PointF(cx - d * s * 0.75f, cy + s * 0.65f), new PointF(cx + d * s * 0.4f, cy) });
+                        g.FillRectangle(b, d > 0 ? cx + s * 0.42f : cx - s * 0.66f, cy - s * 0.65f, s * 0.24f, s * 1.3f);
+                        break;
+                    }
+                    case "volume_up":
+                    case "volume_down":
+                    case "mute":
+                    {
+                        g.FillRectangle(b, cx - s * 0.85f, cy - s * 0.28f, s * 0.32f, s * 0.56f);
+                        g.FillPolygon(b, new[] { new PointF(cx - s * 0.55f, cy - s * 0.28f), new PointF(cx - s * 0.1f, cy - s * 0.72f), new PointF(cx - s * 0.1f, cy + s * 0.72f), new PointF(cx - s * 0.55f, cy + s * 0.28f) });
+                        if (kind == "mute")
+                        {
+                            g.DrawLine(p, cx + s * 0.2f, cy - s * 0.35f, cx + s * 0.85f, cy + s * 0.35f);
+                            g.DrawLine(p, cx + s * 0.2f, cy + s * 0.35f, cx + s * 0.85f, cy - s * 0.35f);
+                        }
+                        else
+                        {
+                            g.DrawLine(p, cx + s * 0.25f, cy, cx + s * 0.85f, cy);
+                            if (kind == "volume_up") g.DrawLine(p, cx + s * 0.55f, cy - s * 0.3f, cx + s * 0.55f, cy + s * 0.3f);
+                        }
+                        break;
+                    }
+                    case "power":
+                        g.DrawArc(p, cx - s * 0.65f, cy - s * 0.55f, s * 1.3f, s * 1.3f, -60, 300);
+                        g.DrawLine(p, cx, cy - s * 0.8f, cx, cy - s * 0.05f);
+                        break;
+                }
+            }
+        }
+
+        // Media key: artwork filling the key with the title over a dark fade, or a big symbol when there's no artwork
+        public static string Media(string color, Image art, string title, string sub, string state, string tap, bool artwork)
+        {
+            Color[] c = Col(color);
+            bool playing = state == "playing";
+            string glyph = tap == "play_pause" ? (playing ? "pause" : "play") : tap;
+            Graphics g;
+            using (Bitmap bmp = Base(c, out g))
+            {
+                using (g)
+                {
+                    if (art != null)
+                    {
+                        // cover-crop the artwork into the rounded key
+                        float scale = Math.Max((float)N / art.Width, (float)N / art.Height);
+                        float w = art.Width * scale, h = art.Height * scale;
+                        using (GraphicsPath clip = Round(new RectangleF(2, 2, N - 4, N - 4), 26))
+                        {
+                            g.SetClip(clip);
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.DrawImage(art, (N - w) / 2, (N - h) / 2, w, h);
+                            using (LinearGradientBrush fade = new LinearGradientBrush(new RectangleF(0, 60, N, N - 60),
+                                Color.FromArgb(0, 0, 0, 0), Color.FromArgb(215, 0, 0, 0), LinearGradientMode.Vertical))
+                                g.FillRectangle(fade, 0, 60, N, N - 60);
+                            g.ResetClip();
+                        }
+                        Border(g, c);
+                        // small play / pause badge, top right
+                        using (SolidBrush bb = new SolidBrush(Color.FromArgb(170, 0, 0, 0))) g.FillEllipse(bb, N - 46, 14, 32, 32);
+                        MediaGlyph(g, glyph, new RectangleF(N - 40, 20, 20, 20), Color.White);
+                        Text(g, title, 14, FontStyle.Bold, Color.White, new RectangleF(12, N - 52, N - 24, 20));
+                        if (!string.IsNullOrEmpty(sub)) Text(g, sub, 12, FontStyle.Regular, Color.FromArgb(215, 255, 255, 255), new RectangleF(12, N - 34, N - 24, 18));
+                    }
+                    else
+                    {
+                        Color gc = state == "off" || state == "unavailable" ? Color.FromArgb(120, 120, 130) : Color.White;
+                        // soft colored glow behind the symbol
+                        using (GraphicsPath halo = new GraphicsPath())
+                        {
+                            halo.AddEllipse(N / 2 - 34, 30, 68, 68);
+                            using (PathGradientBrush pg = new PathGradientBrush(halo) { CenterColor = Color.FromArgb(state == "off" ? 0 : 90, c[0]), SurroundColors = new[] { Color.FromArgb(0, c[0]) } })
+                                g.FillPath(pg, halo);
+                        }
+                        MediaGlyph(g, glyph, new RectangleF(N / 2 - 24, 40, 48, 48), gc);
+                        Text(g, title, 13, FontStyle.Bold, Color.White, new RectangleF(12, N - 52, N - 24, 20));
+                        if (!string.IsNullOrEmpty(sub)) Text(g, sub, 11, FontStyle.Regular, Color.FromArgb(200, 255, 255, 255), new RectangleF(12, N - 34, N - 24, 18));
+                    }
+                }
+                return ToDataUrl(bmp);
+            }
         }
 
         static string ToDataUrl(Bitmap bmp)

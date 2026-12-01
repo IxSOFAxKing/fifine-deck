@@ -188,6 +188,7 @@ static partial class HALightPlugin
     {
         foreach (string ctx in new List<string>(entityButtons.Keys)) RefreshEntityButton(ctx);
         foreach (string ctx in new List<string>(gaugeButtons.Keys)) { lastGaugeImage.Remove(ctx); RefreshGauge(ctx); }
+        foreach (string ctx in new List<string>(mediaKeys.Keys)) { mediaKeys[ctx].LastImage = null; RefreshMedia(ctx); }
     }
 
     static void RefreshEntityButton(string context)
@@ -217,6 +218,7 @@ static partial class HALightPlugin
         if (st == null) return;
         states[entity] = st;
         UpdateGaugesFor(entity, st);
+        UpdateMediaFor(entity, st);
         foreach (KeyValuePair<string, Dictionary<string, object>> kv in new List<KeyValuePair<string, Dictionary<string, object>>>(entityButtons))
             if (string.Equals((S(kv.Value, "entity") ?? "").Trim(), entity, StringComparison.OrdinalIgnoreCase))
                 ApplyState(kv.Key, kv.Value, st);
@@ -385,6 +387,7 @@ static partial class HALightPlugin
     static bool IsTracked(string entity)
     {
         if (level.ContainsKey(entity) || states.ContainsKey(entity)) return true;
+        if (MediaTracks(entity)) return true;
         foreach (Dictionary<string, object> st in gaugeButtons.Values)
             if (string.Equals((S(st, "entity") ?? "").Trim(), entity, StringComparison.OrdinalIgnoreCase)) return true;
         foreach (Dictionary<string, object> st in entityButtons.Values)
