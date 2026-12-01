@@ -45,7 +45,7 @@ static partial class HALightPlugin
                 break;
             case "keyDown":
             {
-                if (mediaHeld.ContainsKey(context)) return;
+                StopMediaHold(context);   // a release that never arrived must not leave it repeating
                 mediaKeys[context] = new MediaKey { Settings = settings };
                 if (haUrl.Length == 0 || haToken.Length == 0 || Ent(settings).Length == 0) { ShowAlert(context); return; }
                 string tap = S(settings, "tap") ?? "play_pause", hold = S(settings, "hold") ?? "next";
@@ -58,7 +58,12 @@ static partial class HALightPlugin
                     // volume key: step now, then keep stepping while held
                     MediaDo(context, settings, tap);
                     h.Timer.Interval = 400;
-                    h.Timer.Tick += delegate { h.HoldFired = true; h.Timer.Interval = MediaRepeatMs; MediaDo(context, settings, tap); };
+                    h.Timer.Tick += delegate
+                    {
+                        h.HoldFired = true; h.Timer.Interval = MediaRepeatMs;
+                        if ((DateTime.UtcNow - h.Started).TotalSeconds > 6) { h.Timer.Stop(); return; }   // never run away
+                        MediaDo(context, settings, tap);
+                    };
                 }
                 else
                 {
@@ -73,6 +78,7 @@ static partial class HALightPlugin
                             if (hold == "volume_up" || hold == "volume_down") h.Timer.Interval = MediaRepeatMs; else h.Timer.Stop();
                             return;
                         }
+                        if ((DateTime.UtcNow - h.Started).TotalSeconds > 6) { h.Timer.Stop(); return; }   // never run away
                         MediaDo(context, settings, hold);   // repeating volume hold
                     };
                 }

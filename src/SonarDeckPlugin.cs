@@ -81,7 +81,9 @@ static partial class SonarDeckPlugin
 
         if (ev == "keyDown")
         {
-            if (held.ContainsKey(context)) return;   // repeated keyDown while the key is already held
+            // If this key is still marked as held, its release never arrived: stop the old repeat first
+            Held stale;
+            if (held.TryGetValue(context, out stale)) { stale.Timer.Stop(); stale.Timer.Dispose(); held.Remove(context); }
             if (action == VolumeAction) VolumeDown(context, settings);
             else if (action == OutputAction) OutputDown(context, settings);
         }
@@ -109,30 +111,38 @@ static partial class SonarDeckPlugin
         int step = I(settings, "step", 5);
         if (S(settings, "direction") == "down") step = -step;
 
-        if (!VolumeStep(context, channel, step)) return;
+        if (VolumeStep(context, channel, step) == StepResult.Failed) return;
 
         Held h = new Held();
+        DateTime started = DateTime.UtcNow;
         h.Timer = new System.Windows.Forms.Timer();
         h.Timer.Interval = RepeatDelayMs;
         h.Timer.Tick += delegate
         {
             h.Timer.Interval = RepeatEveryMs;
-            if (!VolumeStep(context, channel, step)) h.Timer.Stop();
+            bool tooLong = (DateTime.UtcNow - started).TotalSeconds > MaxRepeatSeconds;
+            if (tooLong || !held.ContainsKey(context) || VolumeStep(context, channel, step) != StepResult.Moved)
+            {
+                h.Timer.Stop();   // reached the end, held too long, or the key was released/replaced
+            }
         };
         held[context] = h;
         h.Timer.Start();
     }
 
-    static bool VolumeStep(string context, string channel, int step)
+    enum StepResult { Moved, AtLimit, Failed }
+    const int MaxRepeatSeconds = 6;   // a held volume key stops repeating after this long, no matter what
+
+    static StepResult VolumeStep(string context, string channel, int step)
     {
         try
         {
             int vol; bool muted;
             Audio.Apply(channel, step.ToString(), out vol, out muted);
             ShowOsd("V|" + channel + "|" + vol + "|" + (muted ? "1" : "0"));
-            return true;
+            return (step > 0 && vol >= 100) || (step < 0 && vol <= 0) ? StepResult.AtLimit : StepResult.Moved;
         }
-        catch { ShowAlert(context); return false; }
+        catch { ShowAlert(context); return StepResult.Failed; }
     }
 
     // ---------------- Sonar Output (tap = next device, hold = mute) ----------------

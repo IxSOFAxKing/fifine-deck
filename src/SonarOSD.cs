@@ -773,9 +773,16 @@ class Osd : Form
 
     Bitmap behind;   // blurred copy of the screen behind the popup (blur mode)
 
+    Rectangle lastCapture = Rectangle.Empty;
+    DateTime lastCaptureTime = DateTime.MinValue;
+
     void CaptureBehind()
     {
         if (BackdropMode() != "blur") return;
+        // While a key is held the popup updates many times a second: reuse the same blurred
+        // background unless the popup moved or it's been a moment, so it stays quick
+        if (behind != null && Bounds == lastCapture && (DateTime.UtcNow - lastCaptureTime).TotalMilliseconds < 1500) return;
+        lastCapture = Bounds; lastCaptureTime = DateTime.UtcNow;
         try
         {
             Rectangle r = Bounds;

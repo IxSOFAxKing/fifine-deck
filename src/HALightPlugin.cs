@@ -177,7 +177,8 @@ static partial class HALightPlugin
 
     static void LightDown(string context, Dictionary<string, object> settings)
     {
-        if (held.ContainsKey(context)) { Log("ignored repeated keyDown " + context); return; }
+        Held staleL;
+        if (held.TryGetValue(context, out staleL)) { Log("release never arrived, restarting " + context); staleL.Timer.Stop(); staleL.Timer.Dispose(); held.Remove(context); }
         string entity = (S(settings, "entity") ?? "").Trim();
         if (entity.Length == 0 || haUrl.Length == 0 || haToken.Length == 0) { ShowAlert(context); return; }
 

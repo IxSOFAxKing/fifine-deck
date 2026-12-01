@@ -29,7 +29,8 @@ static partial class SonarDeckPlugin
                 if (held.TryGetValue(context, out old)) { old.Timer.Stop(); old.Timer.Dispose(); held.Remove(context); }
                 break;
             case "keyDown":
-                if (held.ContainsKey(context)) return;
+                Held staleX;
+                if (held.TryGetValue(context, out staleX)) { staleX.Timer.Stop(); staleX.Timer.Dispose(); held.Remove(context); }
                 extraKeys[context] = new KeyInfo { Action = action, Settings = settings };
                 if (action == MicAction) MicTap(context);
                 else if (action == ModeAction) ModeTap(context);
