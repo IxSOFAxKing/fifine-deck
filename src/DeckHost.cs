@@ -30,6 +30,20 @@ static class DeckHost
     {
         Native.SetProcessDPIAware();
 
+        // Test mode: "AdamDeck.exe --steam" opens the Steam Library overlay on its own, without the deck
+        if (Array.IndexOf(args, "--steam") >= 0)
+        {
+            Application.EnableVisualStyles();
+            Ui = new Control(); Ui.CreateControl(); IntPtr h0 = Ui.Handle;
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            SteamLauncher.Open(new Dictionary<string, object>());
+            Form f = SteamLauncher.Current;
+            if (f == null) { System.Threading.Thread.Sleep(3000); return; }   // let any error popup show
+            f.FormClosed += delegate { Application.Exit(); };
+            Application.Run();
+            return;
+        }
+
         string port = null, registerEvent = null;
         for (int i = 0; i + 1 < args.Length; i += 2)
         {

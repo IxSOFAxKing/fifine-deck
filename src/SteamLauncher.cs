@@ -44,6 +44,7 @@ static class SteamLauncher
     }
 
     static LibraryOverlay open;
+    public static Form Current { get { return open != null && !open.IsDisposed ? open : null; } }
 
     public static void Open(Dictionary<string, object> settings)
     {
