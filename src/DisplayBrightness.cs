@@ -807,7 +807,7 @@ static class DisplayBrightness
 
     class IdentifyWindow : Form
     {
-        readonly int number; readonly string name, how;
+        readonly int number; readonly string name, how; readonly float k;
         public IdentifyWindow(int number, string name, bool hardware, bool twinkle, Rectangle screen)
         {
             this.number = number; this.name = name;
@@ -815,7 +815,8 @@ static class DisplayBrightness
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
             StartPosition = FormStartPosition.Manual;
             BackColor = Color.FromArgb(24, 24, 28);
-            Size sz = new Size(360, 260);
+            k = Native.ScaleFor(screen);
+            Size sz = new Size((int)(360 * k), (int)(260 * k));
             Bounds = new Rectangle(screen.Left + (screen.Width - sz.Width) / 2, screen.Top + (screen.Height - sz.Height) / 2, sz.Width, sz.Height);
             Opacity = 0.92;
             DoubleBuffered = true;
@@ -826,16 +827,16 @@ static class DisplayBrightness
         {
             Graphics g = e.Graphics;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            using (Pen p = new Pen(Color.FromArgb(255, 200, 80), 3)) g.DrawRectangle(p, 1, 1, Width - 3, Height - 3);
+            using (Pen p = new Pen(Color.FromArgb(255, 200, 80), 3 * k)) g.DrawRectangle(p, 1, 1, Width - 3, Height - 3);
             StringFormat c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
-            using (Font big = new Font("Segoe UI", 96, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (Font mid = new Font("Segoe UI", 20, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (Font small = new Font("Segoe UI", 14, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (Font big = new Font("Segoe UI", 96 * k, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (Font mid = new Font("Segoe UI", 20 * k, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (Font small = new Font("Segoe UI", 14 * k, FontStyle.Regular, GraphicsUnit.Pixel))
             {
-                g.DrawString(number.ToString(), big, Brushes.White, new RectangleF(0, 10, Width, 140), c);
-                g.DrawString(name, mid, Brushes.White, new RectangleF(10, 150, Width - 20, 40), c);
+                g.DrawString(number.ToString(), big, Brushes.White, new RectangleF(0, 10 * k, Width, 140 * k), c);
+                g.DrawString(name, mid, Brushes.White, new RectangleF(10 * k, 150 * k, Width - 20 * k, 40 * k), c);
                 using (SolidBrush b = new SolidBrush(Color.FromArgb(170, 170, 170)))
-                    g.DrawString(how, small, b, new RectangleF(10, 195, Width - 20, 30), c);
+                    g.DrawString(how, small, b, new RectangleF(10 * k, 195 * k, Width - 20 * k, 30 * k), c);
             }
         }
     }

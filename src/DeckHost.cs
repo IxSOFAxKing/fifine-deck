@@ -29,7 +29,7 @@ static class DeckHost
     [STAThread]
     static void Main(string[] args)
     {
-        Native.SetProcessDPIAware();
+        Native.MakeDpiAware();
 
         // Test mode: "AdamDeck.exe --steam" opens the Steam Library overlay on its own, without the deck
         if (Array.IndexOf(args, "--steam") >= 0)

@@ -315,7 +315,7 @@ class LibraryOverlay : Form
         ShowInTaskbar = false;
         KeyPreview = true;
         DoubleBuffered = true;
-        using (Graphics g = CreateGraphics()) s = g.DpiX / 96f;
+        s = Native.ScaleFor(scr.Bounds);   // that screen's own Windows scaling
 
         // frosted background: blurred, darkened snapshot of the screen behind
         try

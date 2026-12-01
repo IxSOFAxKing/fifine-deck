@@ -119,7 +119,7 @@ static class Program
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static void Execute(string[] args)
     {
-        Native.SetProcessDPIAware();   // crisp at 125%/150% scaling
+        Native.MakeDpiAware();   // crisp at 125%/150% scaling, right place on every display
 
         string payload;
         try
@@ -532,10 +532,10 @@ class Osd : Form
     bool headphones;
     readonly Timer timer = new Timer();
 
-    readonly float s;              // DPI scale
+    float s;                       // DPI scale of the display the popup is on
     readonly bool dark;
     readonly Color fg, track, accent, thumbOuter, tint;
-    readonly Font textFont, iconFont;
+    Font textFont, iconFont;
 
     // 32-bit drawing surface with real alpha, so the blur shows through behind the content
     IntPtr hBmp = IntPtr.Zero, bits = IntPtr.Zero;
@@ -555,8 +555,7 @@ class Osd : Form
         thumbOuter = dark ? Color.FromArgb(69, 69, 69) : Color.White;
         tint       = dark ? Color.FromArgb(TintAlphaDark, 32, 32, 32) : Color.FromArgb(TintAlphaLight, 243, 243, 243);
 
-        textFont = Theme.PickFont(new string[] { "Segoe UI Variable Text", "Segoe UI" }, 14f * s);
-        iconFont = Theme.PickFont(new string[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" }, 16f * s);
+        MakeFonts();
 
         Text = title;
         FormBorderStyle = FormBorderStyle.None;
@@ -722,18 +721,28 @@ class Osd : Form
     }
 
     // Size/position the pill for what we're showing (wider for device names)
+    void MakeFonts()
+    {
+        textFont = Theme.PickFont(new string[] { "Segoe UI Variable Text", "Segoe UI" }, 14f * s);
+        iconFont = Theme.PickFont(new string[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" }, 16f * s);
+    }
+
     void Layout_()
     {
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        if (onScreen != null)
+            foreach (Screen sc in Screen.AllScreens)
+                if (string.Equals(sc.DeviceName, onScreen, StringComparison.OrdinalIgnoreCase)) area = sc.WorkingArea;
+        // size the popup for that display's own scaling
+        float ns = Native.ScaleFor(area);
+        if (Math.Abs(ns - s) > 0.01f) { s = ns; MakeFonts(); }
+
         int h = (int)(50 * s), w = (int)(192 * s);
         if (deviceMode)
         {
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
                 w = (int)Math.Max(200 * s, Math.Min(420 * s, g.MeasureString(deviceName, textFont).Width + 70 * s));
         }
-        Rectangle area = Screen.PrimaryScreen.WorkingArea;
-        if (onScreen != null)
-            foreach (Screen sc in Screen.AllScreens)
-                if (string.Equals(sc.DeviceName, onScreen, StringComparison.OrdinalIgnoreCase)) area = sc.WorkingArea;
         Rectangle b = new Rectangle(area.Left + (area.Width - w) / 2, area.Bottom - h - (int)(24 * s), w, h);
         if (surface == null || surface.Width != w || surface.Height != h)
         {
@@ -1043,6 +1052,40 @@ static class Native
 
     [DllImport("user32.dll")]
     public static extern bool SetProcessDPIAware();
+
+    [DllImport("user32.dll")]
+    static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+
+    // Work in each monitor's real pixels (per-monitor DPI aware, v2), so positions are right on every
+    // display even when they use different Windows scaling. Falls back to the older mode on old Windows.
+    public static void MakeDpiAware()
+    {
+        try { if (SetProcessDpiAwarenessContext((IntPtr)(-4))) return; } catch { }
+        try { SetProcessDPIAware(); } catch { }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DPIRECT { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")]
+    static extern IntPtr MonitorFromRect(ref DPIRECT r, uint flags);
+
+    [DllImport("shcore.dll")]
+    static extern int GetDpiForMonitor(IntPtr hmon, int type, out uint dpiX, out uint dpiY);
+
+    // Windows scaling of the display holding this rectangle (1.0 = 100%, 1.5 = 150%)
+    public static float ScaleFor(System.Drawing.Rectangle area)
+    {
+        try
+        {
+            DPIRECT r = new DPIRECT { Left = area.Left, Top = area.Top, Right = area.Right, Bottom = area.Bottom };
+            IntPtr mon = MonitorFromRect(ref r, 2);
+            uint x, y;
+            if (mon != IntPtr.Zero && GetDpiForMonitor(mon, 0, out x, out y) == 0 && x > 0) return x / 96f;
+        }
+        catch { }
+        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int ptX; public int ptY; }
