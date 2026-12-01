@@ -581,7 +581,6 @@ class Osd : Form
         {
             CreateParams cp = base.CreateParams;
             cp.ExStyle |= 0x08000000 | 0x00000080 | 0x00000008; // NOACTIVATE | TOOLWINDOW | TOPMOST
-            cp.ClassStyle |= 0x00020000;                         // CS_DROPSHADOW
             return cp;
         }
     }
@@ -793,6 +792,32 @@ class Osd : Form
     // Shrink then enlarge with smooth scaling: a fast, good-looking blur. amount 0-100.
     Bitmap BlurImage(Bitmap src, int amount)
     {
+        // Blur a slightly bigger picture (edges extended outward) and keep the middle,
+        // so the corners never fade or darken
+        int pad = Math.Max(8, Math.Min(src.Width, src.Height) / 2);
+        using (Bitmap padded = new Bitmap(src.Width + pad * 2, src.Height + pad * 2, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+        {
+            using (Graphics g = Graphics.FromImage(padded))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+                g.DrawImage(src, new Rectangle(0, 0, padded.Width, padded.Height));   // stretched copy fills the border
+                g.DrawImage(src, pad, pad, src.Width, src.Height);                     // real picture in the middle
+            }
+            using (Bitmap blurred = BlurCore(padded, amount))
+            {
+                Bitmap result = new Bitmap(src.Width, src.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (Graphics g = Graphics.FromImage(result))
+                {
+                    g.Clear(Color.Black);
+                    g.DrawImage(blurred, new Rectangle(0, 0, src.Width, src.Height), pad, pad, src.Width, src.Height, GraphicsUnit.Pixel);
+                }
+                return result;
+            }
+        }
+    }
+
+    Bitmap BlurCore(Bitmap src, int amount)
+    {
         Bitmap result = new Bitmap(src.Width, src.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         float factor = 1f + amount * 0.24f * s;   // 0 = sharp, 100 = very soft
         using (Graphics g = Graphics.FromImage(result))
@@ -810,7 +835,11 @@ class Osd : Form
                 {
                     gs.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
                     gs.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
-                    gs.DrawImage(cur, new Rectangle(0, 0, w, h));
+                    using (System.Drawing.Imaging.ImageAttributes ia0 = new System.Drawing.Imaging.ImageAttributes())
+                    {
+                        ia0.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);   // keep edges as bright as the middle
+                        gs.DrawImage(cur, new Rectangle(0, 0, w, h), 0, 0, cur.Width, cur.Height, GraphicsUnit.Pixel, ia0);
+                    }
                 }
                 if (owned) cur.Dispose();
                 cur = small; owned = true;
