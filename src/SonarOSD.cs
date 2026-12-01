@@ -1164,6 +1164,10 @@ static class Audio
                 if (next < 0f) next = 0f;
                 if (next > 1f) next = 1f;
                 ev.SetMasterVolumeLevelScalar(next, ref ctx);
+                // like Windows' own volume keys: changing the volume of a muted channel unmutes it
+                bool wasMuted;
+                ev.GetMute(out wasMuted);
+                if (wasMuted) ev.SetMute(false, ref ctx);
             }
         }
 
