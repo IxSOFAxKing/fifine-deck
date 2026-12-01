@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="row"><label class="l">Channel</label>
+    <select id="channel">
+      <option>Game</option><option>Chat</option><option selected>Media</option><option>Aux</option>
+    </select></div>
+  <div class="row"><label class="l">Direction</label>
+    <select id="direction"><option value="up">Volume up</option><option value="down">Volume down</option></select></div>
+  <div class="row"><label class="l">Step (%)</label><input id="step" type="number" min="1" max="50" value="5"></div>
+  <div class="hint">Tap = one step. Hold = keeps going until you let go.</div>
+  <script src="common.js"></script>
+  <script>
+    function fill() {
+      document.getElementById("channel").value = settings.channel || "Media";
+      document.getElementById("direction").value = settings.direction || "up";
+      document.getElementById("step").value = settings.step || 5;
+    }
+    function readForm() {
+      settings.channel = document.getElementById("channel").value;
+      settings.direction = document.getElementById("direction").value;
+      settings.step = parseInt(document.getElementById("step").value, 10) || 5;
+    }
+  </script>
+</body></html>

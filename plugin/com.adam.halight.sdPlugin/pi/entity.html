@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="row"><label class="l">Entity</label><input id="entity" type="text" placeholder="Start typing to search..."></div>
+
+  <div class="row"><label class="l">Tap</label><input id="service" type="text" placeholder="(default: toggle / press / run)"></div>
+  <div class="row"><label class="l">Tap data</label><textarea id="data" placeholder='(optional) e.g. {"brightness_pct": 50}'></textarea></div>
+
+  <div class="row"><label class="l">Hold</label><input id="holdService" type="text" placeholder="(optional) service when held"></div>
+  <div class="row"><label class="l">Hold data</label><textarea id="holdData" placeholder="(optional)"></textarea></div>
+  <div class="hint">Pick a service for the entity, or type any service like <i>light.turn_on</i> or <i>script.turn_on</i>.</div>
+
+  <div class="row"><label class="l">Confirm</label><input id="confirm" type="checkbox" style="flex:none"> <span style="margin-left:6px">Hold to confirm (a tap does nothing)</span></div>
+  <div class="row"><label class="l">Hold for (s)</label><input id="confirmSeconds" type="number" min="0.3" step="0.1" value="1.5" style="width:70px;flex:none">
+    <select id="confirmColor" style="margin-left:8px"><option value="cyan">Cyan</option><option value="red" selected>Red</option><option value="orange">Orange</option><option value="yellow">Yellow</option><option value="green">Green</option><option value="teal">Teal</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="pink">Pink</option><option value="ice">Ice</option><option value="gold">Gold</option><option value="rainbow">Rainbow</option></select></div>
+  <div class="hint">For risky buttons like an emergency stop: a ring fills on the key while you hold, then the Tap service runs.</div>
+
+  <div class="row"><label class="l">Title</label><input id="title" type="text" placeholder="(optional) e.g. {{state}} or {{brightness_pct}}"></div>
+  <div class="hint">Live text on the key: {{state}}, {{friendly_name}}, {{brightness_pct}}, or any attribute like {{attributes.temperature}}. Use \n for a new line.</div>
+  <div class="row"><label class="l">On/off icons</label><input id="showState" type="checkbox" style="flex:none"> <span style="margin-left:6px">Switch between the key's two images to show on/off</span></div>
+  <hr style="border:none;border-top:1px solid #444;margin:14px 0 6px">
+  <div class="hint" style="margin-left:0">Home Assistant connection (shared by every button)</div>
+  <div class="row"><label class="l">Address</label><input id="url" type="text" placeholder="http://homeassistant.local:8123"></div>
+  <div class="row"><label class="l">Token</label><input id="token" type="password" placeholder="Long-lived access token"></div>
+  <div class="hint">Create one in Home Assistant: your profile &rarr; Security &rarr; Long-lived access tokens.</div>
+  <div class="hint"><span id="listStatus"></span> <a href="#" id="reload" style="color:#ffb400">Reload list</a></div>
+  <script src="ha.js"></script>
+  <script>
+    function fillButton() {
+      ["entity", "service", "data", "holdService", "holdData", "title"].forEach(function (id) {
+        document.getElementById(id).value = settings[id] || "";
+      });
+      document.getElementById("showState").checked = settings.showState !== "false";
+      document.getElementById("confirm").checked = settings.confirm === "true";
+      document.getElementById("confirmSeconds").value = settings.confirmSeconds || "1.5";
+      document.getElementById("confirmColor").value = settings.confirmColor || "red";
+      fillServiceList();
+    }
+    function saveButton() {
+      ["entity", "service", "data", "holdService", "holdData", "title"].forEach(function (id) {
+        settings[id] = document.getElementById(id).value.trim();
+      });
+      settings.showState = document.getElementById("showState").checked ? "true" : "false";
+      settings.confirm = document.getElementById("confirm").checked ? "true" : "false";
+      settings.confirmSeconds = document.getElementById("confirmSeconds").value;
+      settings.confirmColor = document.getElementById("confirmColor").value;
+      sendButton();
+    }
+    function serviceOptions() {
+      if (!haLists || !haLists.services) return [];
+      var ent = document.getElementById("entity").value.trim();
+      var domain = ent.indexOf(".") > 0 ? ent.substring(0, ent.indexOf(".")) : "";
+      var names = (haLists.services[domain] || []).slice();
+      ["toggle", "turn_on", "turn_off"].forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+      return names.map(function (n) { return [n, ""]; });
+    }
+    function fillServiceList() {}
+    document.addEventListener("DOMContentLoaded", function () {
+      wire(["entity", "service", "data", "holdService", "holdData", "title", "showState", "confirm", "confirmSeconds", "confirmColor"], saveButton);
+      combo("entity", function () { return entityOptions(""); });
+      combo("service", serviceOptions);
+      combo("holdService", serviceOptions);
+    });
+  </script>
+</body></html>

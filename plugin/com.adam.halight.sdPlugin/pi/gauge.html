@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="row"><label class="l">Entity</label><input id="entity" type="text" placeholder="e.g. sensor.ender5_progress"></div>
+  <div class="row"><label class="l">Attribute</label><input id="attribute" type="text" placeholder="(optional) show an attribute instead of the state"></div>
+  <div class="row"><label class="l">Label</label><input id="label" type="text" placeholder="(optional) text on top, e.g. Nozzle"></div>
+  <div class="row"><label class="l">Bar range</label><input id="min" type="number" style="width:60px;flex:none" value="0">
+    <span style="margin:0 6px">to</span><input id="max" type="number" style="width:60px;flex:none" value="100"></div>
+  <div class="hint">e.g. 0-100 for progress, 0-260 for the nozzle, 0-110 for the bed. Values that aren't numbers show as text without a bar.</div>
+  <div class="row"><label class="l">Decimals</label><input id="decimals" type="number" min="0" max="3" value="0" style="width:60px;flex:none"></div>
+  <div class="row"><label class="l">Unit</label><input id="unit" type="text" placeholder="(optional) overrides the sensor's unit"></div>
+  <div class="row"><label class="l">Color</label><select id="color"><option value="cyan">Cyan</option><option value="red">Red</option><option value="orange">Orange</option><option value="yellow">Yellow</option><option value="green">Green</option><option value="teal">Teal</option><option value="blue">Blue</option><option value="purple">Purple</option><option value="pink">Pink</option><option value="ice">Ice</option><option value="gold">Gold</option><option value="rainbow">Rainbow</option></select></div>
+  <div class="hint" style="margin-left:0">The key updates live. Press it to re-read the value.</div>
+  <hr style="border:none;border-top:1px solid #444;margin:14px 0 6px">
+  <div class="hint" style="margin-left:0">Home Assistant connection (shared by every button)</div>
+  <div class="row"><label class="l">Address</label><input id="url" type="text" placeholder="http://homeassistant.local:8123"></div>
+  <div class="row"><label class="l">Token</label><input id="token" type="password" placeholder="Long-lived access token"></div>
+  <div class="hint">Create one in Home Assistant: your profile &rarr; Security &rarr; Long-lived access tokens.</div>
+  <div class="hint"><span id="listStatus"></span> <a href="#" id="reload" style="color:#ffb400">Reload list</a></div>
+  <script src="ha.js"></script>
+  <script>
+    var F = ["entity", "attribute", "label", "min", "max", "decimals", "unit", "color"];
+    var DEF = { min: "0", max: "100", decimals: "0", color: "cyan" };
+    function fillButton() { F.forEach(function (k) { document.getElementById(k).value = settings[k] !== undefined ? settings[k] : (DEF[k] || ""); }); }
+    function saveButton() { F.forEach(function (k) { settings[k] = document.getElementById(k).value.trim(); }); sendButton(); }
+    document.addEventListener("DOMContentLoaded", function () {
+      wire(F, saveButton);
+      combo("entity", function () { return entityOptions(""); });
+    });
+  </script>
+</body></html>

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="row"><label class="l">Channels</label>
+    <div class="checks">
+      <label><input type="checkbox" value="game">Game</label>
+      <label><input type="checkbox" value="chat">Chat</label>
+      <label><input type="checkbox" value="media">Media</label>
+      <label><input type="checkbox" value="aux">Aux</label>
+    </div></div>
+  <div class="row"><label class="l">Direction</label>
+    <select id="mode"><option value="next">Next device</option><option value="prev">Previous device</option></select></div>
+  <div class="row"><label class="l">Skip devices</label><input id="skip" type="text" placeholder="Realtek, Steam Streaming"></div>
+  <div class="hint">Leave out any device whose name contains these words (comma-separated).</div>
+  <div class="row"><label class="l">Only these</label><input id="devices" type="text" placeholder="(optional) Speakers, Arctis"></div>
+  <div class="hint">Optional: cycle through just these devices, in this order.</div>
+  <div class="hint" style="margin-left:0">Tap = switch output. Hold = mute / unmute the checked channels.</div>
+  <script src="common.js"></script>
+  <script>
+    function boxes() { return document.querySelectorAll(".checks input"); }
+    function fill() {
+      var ch = (settings.channels || "game").toLowerCase().split(/[,+ ]+/);
+      var b = boxes();
+      for (var i = 0; i < b.length; i++) b[i].checked = ch.indexOf(b[i].value) >= 0;
+      document.getElementById("mode").value = settings.mode || "next";
+      document.getElementById("skip").value = settings.skip !== undefined ? settings.skip : "Realtek, Steam Streaming";
+      document.getElementById("devices").value = settings.devices || "";
+    }
+    function readForm() {
+      var b = boxes(), ch = [];
+      for (var i = 0; i < b.length; i++) if (b[i].checked) ch.push(b[i].value);
+      settings.channels = ch.length ? ch.join(",") : "game";
+      settings.mode = document.getElementById("mode").value;
+      settings.skip = document.getElementById("skip").value;
+      settings.devices = document.getElementById("devices").value;
+    }
+  </script>
+</body></html>

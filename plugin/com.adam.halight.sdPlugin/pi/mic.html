@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="hint" style="margin-left:0">Tap to mute or unmute the Sonar microphone.<br><br>
+  The key shows its <b>first image</b> when the mic is on and its <b>second image</b> when it's muted,
+  and stays in sync if you mute it somewhere else (Sonar, Discord's Windows device, etc.).</div>
+  <script>
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent) {
+      var ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = function () { ws.send(JSON.stringify({ event: registerEvent, uuid: uuid })); };
+    }
+  </script>
+</body></html>

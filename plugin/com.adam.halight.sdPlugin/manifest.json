@@ -1,0 +1,174 @@
+{
+  "Actions": [
+    {
+      "Icon": "images/volumeAction",
+      "Name": "Sonar Volume",
+      "States": [
+        {
+          "Image": "images/volumeKey"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Tap to change a Sonar channel's volume, hold to keep changing it",
+      "UUID": "com.adam.sonardeck.volume",
+      "PropertyInspectorPath": "pi/volume.html"
+    },
+    {
+      "Icon": "images/outputAction",
+      "Name": "Sonar Output / Mute",
+      "States": [
+        {
+          "Image": "images/outputKey"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Tap to switch Sonar's output device, hold to mute",
+      "UUID": "com.adam.sonardeck.output",
+      "PropertyInspectorPath": "pi/output.html"
+    },
+    {
+      "Icon": "images/presetAction",
+      "Name": "Sonar EQ Preset",
+      "States": [
+        {
+          "Image": "images/presetKey"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Tap for the next Sonar EQ preset on a channel, hold for the previous one",
+      "UUID": "com.adam.sonardeck.preset",
+      "PropertyInspectorPath": "pi/preset.html"
+    },
+    {
+      "Icon": "images/micAction",
+      "Name": "Sonar Mic Mute",
+      "States": [
+        {
+          "Image": "images/micOn"
+        },
+        {
+          "Image": "images/micMuted"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Tooltip": "Mute or unmute the Sonar microphone",
+      "UUID": "com.adam.sonardeck.mic",
+      "PropertyInspectorPath": "pi/mic.html"
+    },
+    {
+      "Icon": "images/modeAction",
+      "Name": "Sonar Mode",
+      "States": [
+        {
+          "Image": "images/modeClassic"
+        },
+        {
+          "Image": "images/modeStream"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Tooltip": "Switch Sonar between Classic and Streamer mode",
+      "UUID": "com.adam.sonardeck.mode",
+      "PropertyInspectorPath": "pi/mode.html"
+    },
+    {
+      "Icon": "images/dimmerAction",
+      "Name": "Light Dimmer",
+      "States": [
+        {
+          "Image": "images/dimmerKey"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Tap to brighten or dim a Home Assistant light, hold to keep going",
+      "UUID": "com.adam.halight.dimmer",
+      "PropertyInspectorPath": "pi/dimmer.html"
+    },
+    {
+      "Icon": "images/toggleAction",
+      "Name": "Light Toggle",
+      "States": [
+        {
+          "Image": "images/toggleOff"
+        },
+        {
+          "Image": "images/toggleOn"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Tooltip": "Press to turn a Home Assistant light on or off",
+      "UUID": "com.adam.halight.toggle",
+      "PropertyInspectorPath": "pi/toggle.html"
+    },
+    {
+      "Icon": "images/entityAction",
+      "Name": "HA Entity",
+      "States": [
+        {
+          "Image": "images/entityOff"
+        },
+        {
+          "Image": "images/entityOn"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Run a Home Assistant service on tap (and optionally on hold); shows the entity's on/off state",
+      "UUID": "com.adam.halight.entity",
+      "PropertyInspectorPath": "pi/entity.html",
+      "DisableAutomaticStates": true
+    },
+    {
+      "Icon": "images/gaugeAction",
+      "Name": "HA Gauge",
+      "States": [
+        {
+          "Image": "images/gaugeKey"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Show a live Home Assistant value on the key, like print progress or temperatures",
+      "UUID": "com.adam.halight.gauge",
+      "PropertyInspectorPath": "pi/gauge.html"
+    },
+    {
+      "Icon": "images/updateAction",
+      "Name": "Deck Update",
+      "States": [
+        {
+          "Image": "images/updateOk"
+        },
+        {
+          "Image": "images/updateAvail"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "DisableAutomaticStates": true,
+      "Tooltip": "Shows the plugin version. Lights up when an update is available: hold to install. Tap to check now.",
+      "UUID": "com.adam.deck.update",
+      "PropertyInspectorPath": "pi/update.html"
+    }
+  ],
+  "SDKVersion": 3,
+  "Author": "Adam",
+  "Category": "Deck Tools",
+  "CategoryIcon": "images/category",
+  "CodePath": "AdamDeck.exe",
+  "CodePathWin": "AdamDeck.exe",
+  "Description": "Sonar audio control, Home Assistant lights/entities/gauges, and more - with press-and-hold. Updates itself from GitHub.",
+  "Name": "Deck Tools",
+  "Icon": "images/pluginIcon",
+  "UUID": "com.adam.halight",
+  "Version": "2.0.0",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "2.9"
+  }
+}

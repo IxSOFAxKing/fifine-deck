@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  #list label { display: block; padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #list .fav { color: #ffb400; font-size: 11px; margin-left: 4px; }
+</style></head>
+<body>
+  <div class="row"><label class="l">Channel</label>
+    <select id="channel">
+      <option value="game">Game</option><option value="chat">Chat</option><option value="media">Media</option>
+      <option value="aux">Aux</option><option value="mic">Microphone</option>
+    </select></div>
+  <div class="row" style="align-items:flex-start"><label class="l">Presets</label>
+    <div id="list" style="flex:1;max-height:180px;overflow-y:auto">Loading presets from Sonar...</div></div>
+  <div class="hint">Tick the presets this key cycles through. None ticked = your Sonar favorites (&#9733;), or all of them if you have no favorites.</div>
+  <div class="row"><label class="l">Show name</label><input id="showName" type="checkbox" style="flex:none"><span style="margin-left:6px">Show the current preset's name on the key</span></div>
+  <div class="hint" style="margin-left:0">Tap = next preset. Hold = previous preset.</div>
+  <script>
+    var ws = null, ctx = null, actionUUID = null, settings = {}, presets = [];
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+      ctx = uuid;
+      try { var ai = JSON.parse(actionInfo); actionUUID = ai.action; settings = (ai.payload || {}).settings || {}; } catch (e) {}
+      ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = function () {
+        ws.send(JSON.stringify({ event: registerEvent, uuid: uuid }));
+        fill(); save(); load();
+      };
+      ws.onmessage = function (e) {
+        var m = JSON.parse(e.data);
+        if (m.event !== "sendToPropertyInspector" || !m.payload) return;
+        if (m.payload.error) { document.getElementById("list").textContent = m.payload.error; return; }
+        if (m.payload.channel !== (settings.channel || "game")) return;
+        presets = m.payload.presets || [];
+        drawList();
+      };
+      fill();
+    }
+    function load() {
+      document.getElementById("list").textContent = "Loading presets from Sonar...";
+      if (ws && ws.readyState === 1)
+        ws.send(JSON.stringify({ event: "sendToPlugin", action: actionUUID, context: ctx, payload: { cmd: "presets", channel: settings.channel || "game" } }));
+    }
+    function chosen() { return (settings.presets || "").split(",").filter(function (x) { return x; }); }
+    function drawList() {
+      var box = document.getElementById("list"); box.innerHTML = "";
+      if (!presets.length) { box.textContent = "No presets found for this channel."; return; }
+      var pick = chosen();
+      presets.forEach(function (p) {
+        var l = document.createElement("label");
+        var c = document.createElement("input"); c.type = "checkbox"; c.value = p[0]; c.checked = pick.indexOf(p[0]) >= 0;
+        c.addEventListener("change", save);
+        l.appendChild(c); l.appendChild(document.createTextNode(" " + p[1]));
+        if (p[2] === "1") { var f = document.createElement("span"); f.className = "fav"; f.innerHTML = "&#9733;"; l.appendChild(f); }
+        box.appendChild(l);
+      });
+    }
+    function fill() {
+      document.getElementById("channel").value = settings.channel || "game";
+      document.getElementById("showName").checked = settings.showName !== "false";
+    }
+    function save() {
+      var ch = document.getElementById("channel").value;
+      var changed = ch !== (settings.channel || "game");
+      settings.channel = ch;
+      settings.showName = document.getElementById("showName").checked ? "true" : "false";
+      if (changed) settings.presets = "";
+      else {
+        var boxes = document.querySelectorAll("#list input"), ids = [];
+        for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) ids.push(boxes[i].value);
+        if (boxes.length) settings.presets = ids.join(",");
+      }
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+      if (changed) load();
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+      document.getElementById("channel").addEventListener("change", save);
+      document.getElementById("showName").addEventListener("change", save);
+    });
+  </script>
+</body></html>

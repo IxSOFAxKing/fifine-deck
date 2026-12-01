@@ -1,0 +1,52 @@
+# Deck Tools for the Fifine D6 / StreamDock
+
+One plugin for the Fifine (Mirabox StreamDock) software that adds press-and-hold buttons and a
+Windows 11-style popup.
+
+| Button | Tap | Hold |
+|---|---|---|
+| **Sonar Volume** | One volume step | Keeps stepping until released |
+| **Sonar Output / Mute** | Next output device for chosen channels | Mute / unmute those channels |
+| **Sonar EQ Preset** | Next EQ preset on a channel | Previous preset |
+| **Sonar Mic Mute** | Mute / unmute the Sonar mic (key shows state) | - |
+| **Sonar Mode** | Switch Classic / Streamer | - |
+| **Light Dimmer** | Brighter / dimmer step (or toggle) | Ramp until released, jump, or toggle |
+| **Light Toggle** | On / off (key shows state) | - |
+| **HA Entity** | Any Home Assistant service, live on/off icons | Optional second service, or "hold to confirm" |
+| **HA Gauge** | Live value on the key (print progress, temperatures, any sensor) | - |
+| **Deck Update** | Check for updates | Install the update |
+
+## Install
+
+In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/IxSOFAxKing/fifine-deck/main/install.ps1 | iex
+```
+
+This replaces the older separate *Sonar Deck* and *HA Deck* plugins (a backup is kept in
+`%APPDATA%\HotSpot\StreamDock\plugin-backup-*`). Existing buttons keep working.
+
+## Updates
+
+Add a **Deck Update** key. It shows the installed version and lights up when a new release is
+available. Hold it to install; the Fifine software closes, updates and reopens on its own.
+Tick *Auto-install* in its settings to skip the hold.
+
+## Popup look
+
+`%APPDATA%\SonarOSD\backdrop.txt` (restart the Fifine software after changing it):
+
+- `system` - Windows 11's own flyout material
+- `blur <darkness> <blur>` - e.g. `blur 30 60` (both 0-100)
+- `clear <darkness>` - see-through tint, no blur
+- `acrylic <darkness>` - older frosted blur
+
+## Releasing (for development)
+
+Tag a version and push it; GitHub Actions builds `AdamDeck.zip` and publishes the release:
+
+```
+git tag v2.0.1
+git push --tags
+```

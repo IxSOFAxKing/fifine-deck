@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="hint" style="margin-left:0">
+    This key shows the installed version of Deck Tools.<br>
+    When a new version is on GitHub it switches to its second image and shows <b>Update</b>.<br><br>
+    <b>Tap</b> = check for updates now<br>
+    <b>Hold</b> (about 1 second) = install the update. The Fifine software closes, updates and reopens by itself;
+    your buttons and settings stay as they are.
+  </div>
+  <div class="row"><label class="l">Auto-install</label><input id="auto" type="checkbox" style="flex:none">
+    <span style="margin-left:6px">Install updates automatically (the deck restarts briefly when one arrives)</span></div>
+  <script>
+    var ws = null, ctx = null, settings = {};
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+      ctx = uuid;
+      try { settings = (JSON.parse(actionInfo).payload || {}).settings || {}; } catch (e) {}
+      ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = function () { ws.send(JSON.stringify({ event: registerEvent, uuid: uuid })); };
+      document.getElementById("auto").checked = settings.auto === "true";
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+      document.getElementById("auto").addEventListener("change", function () {
+        settings.auto = this.checked ? "true" : "false";
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+      });
+    });
+  </script>
+</body></html>

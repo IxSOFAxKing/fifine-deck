@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="row"><label class="l">Light</label><input id="entity" type="text" placeholder="Start typing to search..."></div>
+  <div class="row"><label class="l">Direction</label>
+    <select id="direction"><option value="up">Brighter</option><option value="down">Dimmer</option></select></div>
+  <div class="row"><label class="l">Step (%)</label><input id="step" type="number" min="1" max="100" value="10"></div>
+  <div class="row"><label class="l">When tapped</label>
+    <select id="tap"><option value="step">One step brighter / dimmer</option><option value="toggle">Toggle on / off</option></select></div>
+  <div class="row"><label class="l">When held</label>
+    <select id="hold"><option value="ramp">Keep ramping until released</option><option value="jump">Jump to 100% / off</option><option value="toggle">Toggle on / off</option></select></div>
+  <div class="hint">Toggle turns the light back on at the brightness it had before.</div>
+  <hr style="border:none;border-top:1px solid #444;margin:14px 0 6px">
+  <div class="hint" style="margin-left:0">Home Assistant connection (shared by every button)</div>
+  <div class="row"><label class="l">Address</label><input id="url" type="text" placeholder="http://homeassistant.local:8123"></div>
+  <div class="row"><label class="l">Token</label><input id="token" type="password" placeholder="Long-lived access token"></div>
+  <div class="hint">Create one in Home Assistant: your profile &rarr; Security &rarr; Long-lived access tokens.</div>
+  <div class="hint"><span id="listStatus"></span> <a href="#" id="reload" style="color:#ffb400">Reload list</a></div>
+  <script src="ha.js"></script>
+  <script>
+    function fillButton() {
+      document.getElementById("entity").value = settings.entity || "";
+      document.getElementById("direction").value = settings.direction || "up";
+      document.getElementById("step").value = settings.step || 10;
+      document.getElementById("tap").value = settings.tap || "step";
+      document.getElementById("hold").value = settings.hold || "ramp";
+    }
+    function saveButton() {
+      settings.entity = document.getElementById("entity").value.trim();
+      settings.direction = document.getElementById("direction").value;
+      settings.step = parseInt(document.getElementById("step").value, 10) || 10;
+      settings.tap = document.getElementById("tap").value;
+      settings.hold = document.getElementById("hold").value;
+      sendButton();
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+      wire(["entity", "direction", "step", "tap", "hold"], saveButton);
+      combo("entity", function () { return entityOptions("light"); });
+    });
+  </script>
+</body></html>

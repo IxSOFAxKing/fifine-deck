@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="row"><label class="l">Show name</label><input id="showName" type="checkbox" style="flex:none"><span style="margin-left:6px">Show "Classic" / "Streamer" on the key</span></div>
+  <div class="hint" style="margin-left:0">Tap to switch Sonar between Classic and Streamer mode.
+  The key shows its first image in Classic mode and its second in Streamer mode.<br><br>
+  Note: the output-switching button only works in Classic mode.</div>
+  <script>
+    var ws = null, ctx = null, settings = {};
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+      ctx = uuid;
+      try { settings = (JSON.parse(actionInfo).payload || {}).settings || {}; } catch (e) {}
+      ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = function () { ws.send(JSON.stringify({ event: registerEvent, uuid: uuid })); fill(); save(); };
+      fill();
+    }
+    function fill() { document.getElementById("showName").checked = settings.showName !== "false"; }
+    function save() {
+      settings.showName = document.getElementById("showName").checked ? "true" : "false";
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+    }
+    document.addEventListener("DOMContentLoaded", function () { document.getElementById("showName").addEventListener("change", save); });
+  </script>
+</body></html>

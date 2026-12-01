@@ -1,0 +1,10 @@
+body { background: #2d2d2d; color: #d8d8d8; font: 13px "Segoe UI", sans-serif; margin: 0; padding: 10px 14px; }
+.row { display: flex; align-items: center; margin: 8px 0; }
+.row label.l { width: 95px; flex: none; color: #9a9a9a; }
+select, input[type=text], input[type=number], textarea {
+  flex: 1; background: #3d3d3d; color: #eee; border: 1px solid #555; border-radius: 3px; padding: 4px 6px; font: inherit;
+}
+textarea { height: 44px; resize: vertical; }
+.checks label { margin-right: 10px; white-space: nowrap; }
+.hint { color: #8a8a8a; font-size: 11px; margin: 2px 0 10px 95px; }
+input[type=text] { padding-right: 22px; }
