@@ -36,7 +36,7 @@
   <div class="row" id="levelsRow"><label class="l">Levels</label><input id="levels" type="text" placeholder="100, 70, 40, 10"></div>
   <div class="hint" id="levelsHint">Tap = next level, hold = previous one.</div>
 
-  <div class="row"><label class="l">Twinkle Tray</label><input id="twinkle" type="checkbox" style="flex:none"><span style="margin-left:6px">Keep it in sync (when it's running)</span></div>
+  <div class="row"><label class="l">Twinkle Tray</label><input id="twinkle" type="checkbox" style="flex:none"><span style="margin-left:6px">Go through Twinkle Tray when it's running</span></div>
 
   <div class="row"><label class="l">Key shows</label>
     <select id="look">
@@ -54,7 +54,8 @@
     </select></div>
 
   <div class="hint" style="margin-left:0">
-    <b>Hardware</b> displays change their real backlight, like Twinkle Tray does.
+    <b>Twinkle Tray</b> displays are changed through Twinkle Tray itself, so its sliders always match and only one
+    program ever talks to the monitor. <b>Hardware</b> displays are changed directly (when Twinkle Tray isn't running).
     <b style="color:#e0a050">Software</b> displays don't accept brightness commands, so they're dimmed with a dark layer instead.
     That can only make them darker than their own setting, and exclusive-fullscreen games cover it.
     To get hardware control on a monitor, turn on <i>DDC/CI</i> in its own on-screen menu, then press Rescan.
@@ -98,7 +99,7 @@
         row.appendChild(cb);
         row.insertAdjacentHTML("beforeend",
           '<span class="num">' + d.number + '</span><span class="nm">' + esc(d.name) + (d.primary ? ' <span class="tag">main</span>' : '') +
-          '</span><span class="tag' + (d.hardware ? '' : ' sw') + '">' + (d.hardware ? 'Hardware' : 'Software') + ' · ' + d.level + '%</span>');
+          '</span><span class="tag' + (d.hardware ? '' : ' sw') + '">' + (d.hardware ? (d.twinkle ? 'Twinkle Tray' : 'Hardware') : 'Software') + ' · ' + d.level + '%</span>');
         box.appendChild(row);
       });
       rows();

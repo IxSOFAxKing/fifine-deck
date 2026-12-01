@@ -2,6 +2,8 @@
 //
 // How each display is controlled (picked automatically, per display):
 //   Hardware - DDC/CI, the monitor's own brightness setting over the video cable (what Twinkle Tray uses).
+//              While Twinkle Tray is running, every read and change goes THROUGH Twinkle Tray (its local pipe),
+//              so only one program ever talks to a monitor: no tug-of-war, no confused monitors, sliders always match.
 //   Software - for displays that don't answer DDC/CI (TVs, some docks/adapters, DDC/CI turned off in the
 //              monitor's menu): a see-through black layer over that screen. It isn't seen by screenshots,
 //              Parsec or OBS, and it's remembered when the plugin restarts.
@@ -43,7 +45,10 @@ static class DisplayBrightness
         public AutoResetEvent Wake;
         public DimWindow Dim;
         public int Failures;
-        public bool SyncTwinkle;               // the last press asked to keep Twinkle Tray in step
+        public bool UseTwinkle = true;         // go through Twinkle Tray when it's running (the key's setting)
+        public string TwinkleKey;              // how Twinkle Tray names this monitor ("5&2a1b3c&0&UID4352")
+        public bool ViaTwinkle;                // the last change went through Twinkle Tray
+        public bool DdcReady;                  // we've talked to it over DDC/CI ourselves (Max is known)
 
         // where this display is heading once queued changes are written
         public int Predicted
@@ -105,6 +110,7 @@ static class DisplayBrightness
     {
         Dictionary<string, string[]> names = TargetNames();   // \\.\DISPLAY1 -> friendly name, device path
         Dictionary<string, int> saved = LoadSoftwareLevels();
+        Dictionary<string, Twinkle.Mon> tt = Twinkle.List(true);   // null = Twinkle Tray isn't running
         List<Display> list = new List<Display>();
         foreach (Screen sc in screens)
         {
@@ -116,6 +122,8 @@ static class DisplayBrightness
             }
             if (string.IsNullOrEmpty(d.Id)) d.Id = sc.DeviceName;
             if (string.IsNullOrEmpty(d.Name)) d.Name = sc.Primary ? "Main display" : "Display";
+            d.TwinkleKey = Twinkle.KeyFor(d.Id);
+            Twinkle.Mon tm = Twinkle.Find(tt, d.TwinkleKey);
 
             IntPtr hmon = N.MonitorFromPoint(new N.POINT { x = sc.Bounds.Left + sc.Bounds.Width / 2, y = sc.Bounds.Top + sc.Bounds.Height / 2 }, 2);
             uint count;
@@ -126,14 +134,20 @@ static class DisplayBrightness
                 {
                     d.Phys = pm[0].h;
                     for (int i = 1; i < pm.Length; i++) N.DestroyPhysicalMonitor(pm[i].h);
+                    if (tm != null)
+                    {
+                        // Twinkle Tray already controls this one: don't send it anything ourselves
+                        d.Hardware = true; d.ViaTwinkle = true; d.Level = tm.Brightness; d.ReadAt = DateTime.UtcNow;
+                    }
                     int cur; uint max;
                     for (int attempt = 0; attempt < 3 && !d.Hardware; attempt++)
                     {
-                        if (ReadDdc(d.Phys, out cur, out max)) { d.Hardware = true; d.Max = max; d.Level = cur; d.ReadAt = DateTime.UtcNow; }
+                        if (ReadDdc(d.Phys, out cur, out max)) { d.Hardware = true; d.DdcReady = true; d.Max = max; d.Level = cur; d.ReadAt = DateTime.UtcNow; }
                         else Thread.Sleep(60);
                     }
                 }
             }
+            if (!d.Hardware && tm != null) { d.Hardware = true; d.ViaTwinkle = true; d.Level = tm.Brightness; d.ReadAt = DateTime.UtcNow; }
             if (!d.Hardware)
             {
                 if (d.Phys != IntPtr.Zero) { N.DestroyPhysicalMonitor(d.Phys); d.Phys = IntPtr.Zero; }
@@ -149,7 +163,7 @@ static class DisplayBrightness
             return c != 0 ? c : a.Bounds.Top.CompareTo(b.Bounds.Top);
         });
         for (int i = 0; i < list.Count; i++) list[i].Number = i + 1;
-        Log("found " + list.Count + " display(s): " + string.Join(", ", list.ConvertAll(x => x.Number + "=" + x.Name + (x.Hardware ? " [DDC/CI]" : " [software]")).ToArray()));
+        Log("found " + list.Count + " display(s): " + string.Join(", ", list.ConvertAll(x => x.Number + "=" + x.Name + (x.Hardware ? (x.ViaTwinkle ? " [via Twinkle Tray " + x.TwinkleKey + "]" : " [DDC/CI]") : " [software]")).ToArray()));
         return list;
     }
 
@@ -194,44 +208,59 @@ static class DisplayBrightness
         d.Wake = new AutoResetEvent(false);
         Thread t = new Thread(delegate ()
         {
-            bool tellTwinkle = false;
             while (!d.Gone)
             {
-                // once the key has been let go for a moment, tell Twinkle Tray the final level (one call, not one per step)
-                if (!d.Wake.WaitOne(tellTwinkle ? 500 : 5000))
-                {
-                    if (tellTwinkle && !d.Gone) { tellTwinkle = false; Twinkle.Set(d.Id, d.Level); }
-                    continue;
-                }
+                d.Wake.WaitOne(5000);
                 while (!d.Gone)
                 {
-                    int delta, set; bool read;
-                    lock (d) { delta = d.PendingDelta; set = d.PendingSet; read = d.NeedRead; d.PendingDelta = 0; d.PendingSet = -1; d.NeedRead = false; }
+                    int delta, set; bool read, useTt;
+                    lock (d) { delta = d.PendingDelta; set = d.PendingSet; read = d.NeedRead; useTt = d.UseTwinkle; d.PendingDelta = 0; d.PendingSet = -1; d.NeedRead = false; }
                     if (!read && delta == 0 && set < 0) break;
                     bool ok = true;
-                    lock (d.Io)
+
+                    // Twinkle Tray running and controls this monitor? Then it does the talking.
+                    Twinkle.Mon tm = useTt ? Twinkle.Find(Twinkle.List(read), d.TwinkleKey) : null;
+                    if (tm != null)
                     {
-                        if (d.Phys == IntPtr.Zero) break;
-                        if (read)
-                        {
-                            int cur; uint max;
-                            if (ReadDdc(d.Phys, out cur, out max)) { d.Level = cur; d.Max = max; }
-                            d.ReadAt = DateTime.UtcNow;
-                        }
+                        d.ViaTwinkle = true;
+                        if (read) { d.Level = tm.Brightness; d.ReadAt = DateTime.UtcNow; }
                         int next = Clamp(set >= 0 ? set + delta : d.Level + delta);
                         if (next != d.Level || set >= 0)
                         {
-                            uint raw = (uint)Math.Round(next * d.Max / 100.0);
-                            ok = N.SetVCPFeature(d.Phys, 0x10, raw);
-                            if (!ok) { Thread.Sleep(50); ok = N.SetVCPFeature(d.Phys, 0x10, raw); }
-                            if (ok) { d.Level = next; d.ReadAt = DateTime.UtcNow; d.Failures = 0; if (d.SyncTwinkle) tellTwinkle = true; }
+                            ok = Twinkle.Set(d.TwinkleKey, next);
+                            if (ok) { d.Level = next; d.ReadAt = DateTime.UtcNow; d.Failures = 0; }
                             else d.Failures++;
+                        }
+                    }
+                    else
+                    {
+                        d.ViaTwinkle = false;
+                        lock (d.Io)
+                        {
+                            if (d.Phys == IntPtr.Zero) break;
+                            if (read || !d.DdcReady)
+                            {
+                                int cur; uint max;
+                                if (ReadDdc(d.Phys, out cur, out max)) { d.Level = cur; d.Max = max; d.DdcReady = true; }
+                                d.ReadAt = DateTime.UtcNow;
+                                Thread.Sleep(50);
+                            }
+                            int next = Clamp(set >= 0 ? set + delta : d.Level + delta);
+                            if (d.DdcReady && (next != d.Level || set >= 0))
+                            {
+                                uint raw = (uint)Math.Round(next * d.Max / 100.0);
+                                ok = N.SetVCPFeature(d.Phys, 0x10, raw);
+                                if (!ok) { Thread.Sleep(80); ok = N.SetVCPFeature(d.Phys, 0x10, raw); }
+                                if (ok) { d.Level = next; d.ReadAt = DateTime.UtcNow; d.Failures = 0; }
+                                else d.Failures++;
+                            }
+                            else if (!d.DdcReady) { ok = false; d.Failures++; }
                         }
                     }
                     Display shown = d;
                     Ui.BeginInvoke((MethodInvoker)delegate { Changed(shown); });
                     if (!ok && d.Failures >= 3) { d.Failures = 0; Ui.BeginInvoke((MethodInvoker)delegate { Scan(null); }); break; }
-                    Thread.Sleep(45);   // DDC/CI needs a short rest between commands
+                    Thread.Sleep(60);   // give the monitor (or Twinkle Tray) a short rest between commands
                 }
             }
         });
@@ -354,7 +383,7 @@ static class DisplayBrightness
             {
                 lock (d)
                 {
-                    d.SyncTwinkle = sync;
+                    d.UseTwinkle = sync;
                     if (set >= 0) { d.PendingSet = Clamp(set); d.PendingDelta = 0; }
                     else d.PendingDelta = Clamp(d.Predicted + delta) - (d.PendingSet >= 0 ? d.PendingSet : d.Level);
                     // first press after a pause: read the monitor again, in case Twinkle Tray or the monitor's own menu changed it
@@ -561,65 +590,114 @@ static class DisplayBrightness
 
     // ---------------- Twinkle Tray ----------------
 
-    // Twinkle Tray only knows about changes made through it, so after the deck changes a monitor directly
-    // we pass the final level to it as well (its command line, which needs Twinkle Tray running).
-    static class Twinkle
+    // Twinkle Tray listens on a local pipe (\\.\pipe\twinkle-tray\cmds) - the same one its own --List uses.
+    //   {"type":"list"}                                                     -> every monitor with its current level
+    //   {"type":"set","monitor":"<key>","vcp":"brightness","value":N,"mode":"set"} -> change it through Twinkle Tray's own queue
+    // Nothing is launched and nothing is sent over DDC/CI by us for monitors it controls.
+    public static class Twinkle
     {
-        static string exe;
-        static DateTime lookedAt = DateTime.MinValue;
+        public class Mon { public string Key, Type, Name; public int Brightness; }
 
-        static string Exe()
+        static readonly object gate = new object();
+        static Dictionary<string, Mon> cache;
+        static DateTime cacheAt = DateTime.MinValue;
+
+        // "\\?\DISPLAY#DEL41B1#5&2a1b3c&0&UID4352#{e6f07b5f-...}" -> "5&2a1b3c&0&UID4352" (Twinkle Tray's name for it)
+        public static string KeyFor(string devicePath)
         {
-            if (exe != null && (DateTime.UtcNow - lookedAt).TotalMinutes < 10) return exe;
-            lookedAt = DateTime.UtcNow;
-            exe = null;
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string[] tries = {
-                Path.Combine(local, @"Programs\twinkle-tray\Twinkle Tray.exe"),
-                Path.Combine(local, @"Microsoft\WindowsApps\Twinkle-Tray.exe"),   // Microsoft Store version
-            };
-            foreach (string t in tries) if (File.Exists(t)) { exe = t; break; }
-            if (exe == null)
-                try
-                {
-                    foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName("Twinkle Tray"))
-                        try { string f = p.MainModule.FileName; if (f.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) < 0) { exe = f; break; } } catch { }
-                }
-                catch { }
-            return exe;
+            if (string.IsNullOrEmpty(devicePath)) return null;
+            string[] bits = devicePath.Split('#');
+            return bits.Length >= 3 ? bits[2].Split('_')[0] : null;
         }
 
-        static bool Running()
+        public static Mon Find(Dictionary<string, Mon> list, string key)
         {
-            try { return System.Diagnostics.Process.GetProcessesByName("Twinkle Tray").Length > 0; } catch { return false; }
+            if (list == null || string.IsNullOrEmpty(key)) return null;
+            foreach (Mon m in list.Values)
+                if (string.Equals(m.Key, key, StringComparison.OrdinalIgnoreCase) && m.Type != "none") return m;
+            return null;
         }
 
-        // "\\?\DISPLAY#DEL41B1#5&2a1b3c&0&UID4352#{e6f07b5f-...}" -> "DEL41B1#5&2a1b3c&0&UID4352"
-        // (Twinkle Tray matches part of its own monitor ID, which is built from the same device path)
-        static string Part(string id)
+        // fresh = ask now; otherwise an answer from the last 2 seconds is fine. Returns null when Twinkle Tray isn't running.
+        public static Dictionary<string, Mon> List(bool fresh)
         {
-            if (string.IsNullOrEmpty(id)) return null;
-            string[] bits = id.Split('#');
-            return bits.Length >= 3 ? bits[1] + "#" + bits[2] : null;
+            lock (gate)
+            {
+                double age = (DateTime.UtcNow - cacheAt).TotalMilliseconds;
+                if (age < (fresh ? 400 : 2000)) return cache;
+                cacheAt = DateTime.UtcNow;
+                string json = Call("{\"type\":\"list\"}", true);
+                cache = json == null ? null : Parse(json);
+                return cache;
+            }
         }
 
-        public static void Set(string id, int level)
+        static Dictionary<string, Mon> Parse(string json)
         {
-            string part = Part(id);
-            if (part == null || !Running()) return;
-            string file = Exe();
-            if (file == null) { Log("Twinkle Tray is running but its program wasn't found"); return; }
+            Dictionary<string, Mon> r = new Dictionary<string, Mon>();
             try
             {
-                System.Diagnostics.ProcessStartInfo si = new System.Diagnostics.ProcessStartInfo(file,
-                    "--MonitorID=\"" + part + "\" --Set=" + level);
-                si.UseShellExecute = false;
-                si.CreateNoWindow = true;
-                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(si))
-                    if (p != null) p.WaitForExit(4000);
-                Log("Twinkle Tray <- " + part + " = " + level);
+                Dictionary<string, object> all = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(json) as Dictionary<string, object>;
+                if (all == null) return null;
+                foreach (KeyValuePair<string, object> kv in all)
+                {
+                    Dictionary<string, object> m = kv.Value as Dictionary<string, object>;
+                    if (m == null) continue;
+                    double b;
+                    Mon mon = new Mon { Key = Str(m, "key") ?? kv.Key, Type = Str(m, "type") ?? "", Name = Str(m, "name") };
+                    if (double.TryParse(Str(m, "brightness"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out b))
+                        mon.Brightness = Clamp((int)Math.Round(b));
+                    r[kv.Key] = mon;
+                }
             }
-            catch (Exception ex) { Log("Twinkle Tray call failed: " + ex.Message); }
+            catch { return null; }
+            return r;
+        }
+
+        public static bool Set(string key, int level)
+        {
+            string json = "{\"type\":\"set\",\"monitor\":" + new JavaScriptSerializer().Serialize(key) +
+                          ",\"vcp\":\"brightness\",\"value\":" + level + ",\"mode\":\"set\"}";
+            bool ok = Call(json, false) != null;
+            if (!ok) Log("Twinkle Tray didn't answer a change for " + key);
+            lock (gate) cacheAt = DateTime.MinValue;   // next look asks again
+            return ok;
+        }
+
+        // One request, one answer. We always wait for the answer before hanging up, so Twinkle Tray
+        // never tries to reply to a closed pipe.
+        static string Call(string request, bool wantJson)
+        {
+            try
+            {
+                using (System.IO.Pipes.NamedPipeClientStream p = new System.IO.Pipes.NamedPipeClientStream(".", @"twinkle-tray\cmds",
+                    System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.Asynchronous))
+                {
+                    p.Connect(300);
+                    byte[] data = System.Text.Encoding.UTF8.GetBytes(request);
+                    p.Write(data, 0, data.Length);
+                    p.Flush();
+                    MemoryStream got = new MemoryStream();
+                    byte[] buf = new byte[65536];
+                    DateTime until = DateTime.UtcNow.AddMilliseconds(2000);
+                    while (true)
+                    {
+                        int left = (int)(until - DateTime.UtcNow).TotalMilliseconds;
+                        if (left <= 0) break;
+                        IAsyncResult ar = p.BeginRead(buf, 0, buf.Length, null, null);
+                        if (!ar.AsyncWaitHandle.WaitOne(left)) break;
+                        int n = p.EndRead(ar);
+                        if (n <= 0) break;
+                        got.Write(buf, 0, n);
+                        if (!wantJson) return "ok";
+                        string text = System.Text.Encoding.UTF8.GetString(got.ToArray());
+                        try { new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(text); return text; }
+                        catch { }   // big answers arrive in pieces: keep reading
+                    }
+                    return null;
+                }
+            }
+            catch { return null; }   // not running
         }
     }
 
@@ -707,7 +785,7 @@ static class DisplayBrightness
         foreach (Display d in displays)
             list.Add(new Dictionary<string, object> {
                 { "id", d.Id }, { "name", d.Name }, { "number", d.Number }, { "primary", d.Primary },
-                { "hardware", d.Hardware }, { "level", d.Predicted },
+                { "hardware", d.Hardware }, { "level", d.Predicted }, { "twinkle", d.ViaTwinkle },
                 { "size", d.Bounds.Width + "\u00d7" + d.Bounds.Height } });
         DeckHost.Send(new Dictionary<string, object> {
             { "event", "sendToPropertyInspector" }, { "action", Action }, { "context", context },
@@ -719,7 +797,7 @@ static class DisplayBrightness
     {
         foreach (Display d in displays)
         {
-            Form f = new IdentifyWindow(d.Number, d.Name, d.Hardware, d.Bounds);
+            Form f = new IdentifyWindow(d.Number, d.Name, d.Hardware, d.ViaTwinkle, d.Bounds);
             f.Show();
             System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 3500 };
             t.Tick += delegate { t.Stop(); t.Dispose(); f.Close(); };
@@ -730,10 +808,10 @@ static class DisplayBrightness
     class IdentifyWindow : Form
     {
         readonly int number; readonly string name, how;
-        public IdentifyWindow(int number, string name, bool hardware, Rectangle screen)
+        public IdentifyWindow(int number, string name, bool hardware, bool twinkle, Rectangle screen)
         {
             this.number = number; this.name = name;
-            how = hardware ? "Hardware brightness (DDC/CI)" : "Software dimming";
+            how = !hardware ? "Software dimming" : twinkle ? "Hardware, through Twinkle Tray" : "Hardware brightness (DDC/CI)";
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
             StartPosition = FormStartPosition.Manual;
             BackColor = Color.FromArgb(24, 24, 28);
