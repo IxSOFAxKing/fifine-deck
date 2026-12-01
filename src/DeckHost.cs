@@ -38,8 +38,14 @@ static class DeckHost
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
             SteamLauncher.Open(new Dictionary<string, object>());
             Form f = SteamLauncher.Current;
-            if (f == null) { System.Threading.Thread.Sleep(3000); return; }   // let any error popup show
-            f.FormClosed += delegate { Application.Exit(); };
+            if (f == null)
+            {
+                // something went wrong (no Steam / no games): leave the error popup up for a few seconds
+                System.Windows.Forms.Timer quit = new System.Windows.Forms.Timer { Interval = 4000 };
+                quit.Tick += delegate { Application.Exit(); };
+                quit.Start();
+            }
+            else f.FormClosed += delegate { Application.Exit(); };
             Application.Run();
             return;
         }
