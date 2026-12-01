@@ -43,6 +43,7 @@ static class DisplayBrightness
         public AutoResetEvent Wake;
         public DimWindow Dim;
         public int Failures;
+        public bool SyncTwinkle;               // the last press asked to keep Twinkle Tray in step
 
         // where this display is heading once queued changes are written
         public int Predicted
@@ -193,9 +194,15 @@ static class DisplayBrightness
         d.Wake = new AutoResetEvent(false);
         Thread t = new Thread(delegate ()
         {
+            bool tellTwinkle = false;
             while (!d.Gone)
             {
-                d.Wake.WaitOne(5000);
+                // once the key has been let go for a moment, tell Twinkle Tray the final level (one call, not one per step)
+                if (!d.Wake.WaitOne(tellTwinkle ? 500 : 5000))
+                {
+                    if (tellTwinkle && !d.Gone) { tellTwinkle = false; Twinkle.Set(d.Id, d.Level); }
+                    continue;
+                }
                 while (!d.Gone)
                 {
                     int delta, set; bool read;
@@ -217,7 +224,7 @@ static class DisplayBrightness
                             uint raw = (uint)Math.Round(next * d.Max / 100.0);
                             ok = N.SetVCPFeature(d.Phys, 0x10, raw);
                             if (!ok) { Thread.Sleep(50); ok = N.SetVCPFeature(d.Phys, 0x10, raw); }
-                            if (ok) { d.Level = next; d.ReadAt = DateTime.UtcNow; d.Failures = 0; }
+                            if (ok) { d.Level = next; d.ReadAt = DateTime.UtcNow; d.Failures = 0; if (d.SyncTwinkle) tellTwinkle = true; }
                             else d.Failures++;
                         }
                     }
@@ -336,7 +343,7 @@ static class DisplayBrightness
     // ---------------- changing levels ----------------
 
     // set >= 0: go to that level; otherwise move by delta. match: the whole group ends up on the same level.
-    static void Change(List<Display> targets, int delta, int set, bool match)
+    static void Change(List<Display> targets, int delta, int set, bool match, bool sync)
     {
         if (targets.Count == 0) return;
         if (match && set < 0 && targets.Count > 1) { set = Clamp(targets[0].Predicted + delta); delta = 0; }
@@ -347,9 +354,11 @@ static class DisplayBrightness
             {
                 lock (d)
                 {
+                    d.SyncTwinkle = sync;
                     if (set >= 0) { d.PendingSet = Clamp(set); d.PendingDelta = 0; }
                     else d.PendingDelta = Clamp(d.Predicted + delta) - (d.PendingSet >= 0 ? d.PendingSet : d.Level);
-                    if ((DateTime.UtcNow - d.ReadAt).TotalSeconds > 20) d.NeedRead = true;   // pick up changes made in the monitor's own menu
+                    // first press after a pause: read the monitor again, in case Twinkle Tray or the monitor's own menu changed it
+                    if ((DateTime.UtcNow - d.ReadAt).TotalSeconds > 3) d.NeedRead = true;
                 }
                 d.Wake.Set();
             }
@@ -392,6 +401,7 @@ static class DisplayBrightness
                 if (k == null) keys[context] = k = new Key();
                 k.Settings = settings;
                 if (ev == "willAppear") k.LastImage = null;
+                EnsurePoll();
                 if (!ready) Scan(null);
                 else
                 {
@@ -462,6 +472,7 @@ static class DisplayBrightness
         if (targets.Count == 0) { Alert(context); return false; }
         string mode = Mode(s);
         bool match = Str(s, "group") == "match";
+        bool sync = Str(s, "twinkle") != "false";
         int step = Math.Max(1, Int(s, "step", 10));
         lastTargets = targets; lastPressAt = DateTime.UtcNow;
 
@@ -472,14 +483,14 @@ static class DisplayBrightness
             foreach (Display d in targets) if (dir > 0 ? d.Predicted < 100 : d.Predicted > 0) room = true;
             if (match && targets.Count > 1) { int f = targets[0].Predicted; room = dir > 0 ? f < 100 : f > 0; foreach (Display d in targets) if (d.Predicted != f) room = true; }
             if (!room) { Popup(); return false; }
-            Change(targets, dir * step, -1, match);
+            Change(targets, dir * step, -1, match, sync);
             return true;
         }
         if (mode == "set")
         {
             int level = hold ? Int(s, "holdLevel", -1) : Int(s, "level", 100);
             if (level < 0) return false;
-            Change(targets, 0, Clamp(level), true);
+            Change(targets, 0, Clamp(level), true, sync);
             return true;
         }
         // cycle
@@ -489,7 +500,7 @@ static class DisplayBrightness
         int next;
         if (levels[near] != cur) next = levels[near];   // not on one of the levels yet: go to the closest first
         else next = levels[((hold ? near - 1 : near + 1) % levels.Count + levels.Count) % levels.Count];
-        Change(targets, 0, next, true);
+        Change(targets, 0, next, true, sync);
         return true;
     }
 
@@ -525,6 +536,91 @@ static class DisplayBrightness
             if (hit != null && !r.Contains(hit)) r.Add(hit);
         }
         return r;
+    }
+
+    // Keys that show the level: re-read their monitors every few seconds, so changes made in Twinkle Tray
+    // (or its time-of-day / idle dimming) show up on the deck too
+    static System.Windows.Forms.Timer pollTimer;
+    static void EnsurePoll()
+    {
+        if (pollTimer != null) return;
+        pollTimer = new System.Windows.Forms.Timer { Interval = 4000 };
+        pollTimer.Tick += delegate
+        {
+            if (!ready) return;
+            HashSet<Display> want = new HashSet<Display>();
+            foreach (Key k in keys.Values) if (ShowsLevel(k.Settings)) foreach (Display d in Targets(k.Settings)) if (d.Hardware) want.Add(d);
+            foreach (Display d in want)
+            {
+                lock (d) { if (d.PendingDelta != 0 || d.PendingSet >= 0 || (DateTime.UtcNow - d.ReadAt).TotalSeconds < 3) continue; d.NeedRead = true; }
+                d.Wake.Set();
+            }
+        };
+        pollTimer.Start();
+    }
+
+    // ---------------- Twinkle Tray ----------------
+
+    // Twinkle Tray only knows about changes made through it, so after the deck changes a monitor directly
+    // we pass the final level to it as well (its command line, which needs Twinkle Tray running).
+    static class Twinkle
+    {
+        static string exe;
+        static DateTime lookedAt = DateTime.MinValue;
+
+        static string Exe()
+        {
+            if (exe != null && (DateTime.UtcNow - lookedAt).TotalMinutes < 10) return exe;
+            lookedAt = DateTime.UtcNow;
+            exe = null;
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string[] tries = {
+                Path.Combine(local, @"Programs\twinkle-tray\Twinkle Tray.exe"),
+                Path.Combine(local, @"Microsoft\WindowsApps\Twinkle-Tray.exe"),   // Microsoft Store version
+            };
+            foreach (string t in tries) if (File.Exists(t)) { exe = t; break; }
+            if (exe == null)
+                try
+                {
+                    foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName("Twinkle Tray"))
+                        try { string f = p.MainModule.FileName; if (f.IndexOf("WindowsApps", StringComparison.OrdinalIgnoreCase) < 0) { exe = f; break; } } catch { }
+                }
+                catch { }
+            return exe;
+        }
+
+        static bool Running()
+        {
+            try { return System.Diagnostics.Process.GetProcessesByName("Twinkle Tray").Length > 0; } catch { return false; }
+        }
+
+        // "\\?\DISPLAY#DEL41B1#5&2a1b3c&0&UID4352#{e6f07b5f-...}" -> "DEL41B1#5&2a1b3c&0&UID4352"
+        // (Twinkle Tray matches part of its own monitor ID, which is built from the same device path)
+        static string Part(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            string[] bits = id.Split('#');
+            return bits.Length >= 3 ? bits[1] + "#" + bits[2] : null;
+        }
+
+        public static void Set(string id, int level)
+        {
+            string part = Part(id);
+            if (part == null || !Running()) return;
+            string file = Exe();
+            if (file == null) { Log("Twinkle Tray is running but its program wasn't found"); return; }
+            try
+            {
+                System.Diagnostics.ProcessStartInfo si = new System.Diagnostics.ProcessStartInfo(file,
+                    "--MonitorID=\"" + part + "\" --Set=" + level);
+                si.UseShellExecute = false;
+                si.CreateNoWindow = true;
+                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(si))
+                    if (p != null) p.WaitForExit(4000);
+                Log("Twinkle Tray <- " + part + " = " + level);
+            }
+            catch (Exception ex) { Log("Twinkle Tray call failed: " + ex.Message); }
+        }
     }
 
     // ---------------- feedback: popup + keys ----------------
