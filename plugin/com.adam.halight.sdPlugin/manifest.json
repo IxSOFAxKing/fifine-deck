@@ -134,6 +134,19 @@
       "PropertyInspectorPath": "pi/gauge.html"
     },
     {
+      "Icon": "images/pcAction",
+      "Name": "PC Monitor",
+      "States": [
+        {
+          "Image": "images/pcKey"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Live CPU, GPU, RAM usage and temperatures on the key",
+      "UUID": "com.adam.pc.stat",
+      "PropertyInspectorPath": "pi/pc.html"
+    },
+    {
       "Icon": "images/updateAction",
       "Name": "Deck Update",
       "States": [

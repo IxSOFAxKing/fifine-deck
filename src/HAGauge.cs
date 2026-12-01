@@ -240,6 +240,61 @@ static partial class HALightPlugin
             }
         }
 
+        // Heat color for "auto": green when low, gold in the middle, red when high
+        public static string HeatColor(double pct)
+        {
+            return pct < 0.6 ? "green" : pct < 0.85 ? "gold" : "red";
+        }
+
+        // Like Gauge, but with a softly filled history graph behind the value (history values 0-1, oldest first)
+        public static string Graph(string color, string label, string value, string unit, double pct, IList<double> history)
+        {
+            Color[] c = Col(color);
+            Graphics g;
+            using (Bitmap bmp = Base(c, out g))
+            {
+                using (g)
+                {
+                    if (history != null && history.Count > 1)
+                    {
+                        RectangleF area = new RectangleF(16, 62, N - 32, 58);
+                        PointF[] pts = new PointF[history.Count];
+                        for (int i = 0; i < history.Count; i++)
+                        {
+                            double v = Math.Max(0, Math.Min(1, history[i]));
+                            pts[i] = new PointF(area.Left + area.Width * i / (history.Count - 1), (float)(area.Bottom - area.Height * v));
+                        }
+                        using (GraphicsPath fill = new GraphicsPath())
+                        {
+                            fill.AddLine(area.Left, area.Bottom, pts[0].X, pts[0].Y);
+                            fill.AddLines(pts);
+                            fill.AddLine(pts[pts.Length - 1].X, pts[pts.Length - 1].Y, area.Right, area.Bottom);
+                            fill.CloseFigure();
+                            using (LinearGradientBrush br = new LinearGradientBrush(area, Color.FromArgb(110, c[0]), Color.FromArgb(0, c[0]), LinearGradientMode.Vertical))
+                                g.FillPath(br, fill);
+                        }
+                        using (Pen glow = new Pen(Color.FromArgb(70, c[0]), 6) { LineJoin = LineJoin.Round })
+                            g.DrawLines(glow, pts);
+                        using (Pen line = new Pen(c[0], 2.5f) { LineJoin = LineJoin.Round })
+                            g.DrawLines(line, pts);
+                    }
+                    Text(g, label, 15, FontStyle.Regular, Color.FromArgb(200, 255, 255, 255), new RectangleF(14, 16, N - 28, 22));
+                    string shown = string.IsNullOrEmpty(unit) ? value : value + unit;
+                    float vs = shown.Length <= 4 ? 38 : shown.Length <= 6 ? 30 : 22;
+                    using (GraphicsPath shadowText = new GraphicsPath())
+                    {
+                        // dark outline so the number stays readable over the graph
+                        using (FontFamily ff = new FontFamily("Segoe UI"))
+                        using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                            shadowText.AddString(shown, ff, (int)FontStyle.Bold, vs, new RectangleF(8, 40, N - 16, 50), sf);
+                        using (Pen outline = new Pen(Color.FromArgb(170, 8, 8, 10), 5) { LineJoin = LineJoin.Round }) g.DrawPath(outline, shadowText);
+                        using (SolidBrush b = new SolidBrush(Color.White)) g.FillPath(b, shadowText);
+                    }
+                }
+                return ToDataUrl(bmp);
+            }
+        }
+
         // "Hold to confirm": a ring that fills clockwise around the key as you hold it
         public static string HoldProgress(string color, string label, double pct, bool done)
         {

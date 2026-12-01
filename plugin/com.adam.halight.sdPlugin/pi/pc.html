@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="row"><label class="l">Show</label>
+    <select id="metric">
+      <option value="cpu">CPU usage</option>
+      <option value="cpu_temp">CPU temperature</option>
+      <option value="gpu">GPU usage</option>
+      <option value="gpu_temp">GPU temperature</option>
+      <option value="vram">GPU memory (VRAM)</option>
+      <option value="gpu_power">GPU power draw</option>
+      <option value="gpu_fan">GPU fan speed</option>
+      <option value="ram">RAM usage</option>
+    </select></div>
+  <div class="row" id="showRow"><label class="l">As</label>
+    <select id="show"><option value="pct">Percent</option><option value="gb">Gigabytes used</option></select></div>
+  <div class="row" id="maxRow"><label class="l">Max watts</label><input id="max" type="number" value="300" style="width:80px;flex:none"></div>
+  <div class="row"><label class="l">Label</label><input id="label" type="text" placeholder="(optional) e.g. 5070 Ti"></div>
+  <div class="row"><label class="l">Color</label>
+    <select id="color">
+      <option value="auto">Auto (green / gold / red by load)</option>
+      <option value="cyan">Cyan</option><option value="red">Red</option><option value="orange">Orange</option>
+      <option value="yellow">Yellow</option><option value="green">Green</option><option value="teal">Teal</option>
+      <option value="blue">Blue</option><option value="purple">Purple</option><option value="pink">Pink</option>
+      <option value="ice">Ice</option><option value="gold">Gold</option><option value="rainbow">Rainbow</option>
+    </select></div>
+  <div class="row"><label class="l">Graph</label><input id="graph" type="checkbox" style="flex:none"><span style="margin-left:6px">Show the last 30 seconds as a graph</span></div>
+  <div class="hint" style="margin-left:0">Updates every second. Tap opens Task Manager.<br>
+  GPU details use the NVIDIA driver's tools. CPU temperature needs <b>Libre Hardware Monitor</b> running with
+  <i>Options &rarr; Remote Web Server &rarr; Run</i> turned on (port 8085).</div>
+  <script>
+    var ws = null, ctx = null, settings = {};
+    var F = ["metric", "show", "max", "label", "color"];
+    var DEF = { metric: "cpu", show: "pct", max: "300", label: "", color: "auto" };
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+      ctx = uuid;
+      try { settings = (JSON.parse(actionInfo).payload || {}).settings || {}; } catch (e) {}
+      ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = function () { ws.send(JSON.stringify({ event: registerEvent, uuid: uuid })); fill(); save(); };
+      fill();
+    }
+    function fill() {
+      F.forEach(function (k) { document.getElementById(k).value = settings[k] !== undefined ? settings[k] : DEF[k]; });
+      document.getElementById("graph").checked = settings.graph !== "false";
+      rows();
+    }
+    function rows() {
+      var m = document.getElementById("metric").value;
+      document.getElementById("showRow").style.display = (m === "ram" || m === "vram") ? "" : "none";
+      document.getElementById("maxRow").style.display = m === "gpu_power" ? "" : "none";
+    }
+    function save() {
+      F.forEach(function (k) { settings[k] = document.getElementById(k).value.trim(); });
+      settings.graph = document.getElementById("graph").checked ? "true" : "false";
+      rows();
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+      F.concat(["graph"]).forEach(function (k) {
+        var el = document.getElementById(k); el.addEventListener("change", save); el.addEventListener("input", save);
+      });
+    });
+  </script>
+</body></html>
