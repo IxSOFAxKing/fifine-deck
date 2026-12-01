@@ -161,14 +161,14 @@
     },
     {
       "Icon": "images/steamAction",
-      "Name": "Steam Library",
+      "Name": "Game Library",
       "States": [
         {
           "Image": "images/steamKey"
         }
       ],
       "SupportedInMultiActions": false,
-      "Tooltip": "Open a see-through overlay with all your installed Steam games and pick one to play",
+      "Tooltip": "Open a see-through overlay with your installed Steam and Xbox games and pick one to play",
       "UUID": "com.adam.pc.steam",
       "PropertyInspectorPath": "pi/steam.html"
     },

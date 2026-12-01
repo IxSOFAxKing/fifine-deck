@@ -61,10 +61,24 @@ static class SteamLauncher
     public static void Open(Dictionary<string, object> settings)
     {
         if (open != null && !open.IsDisposed) { open.Close(); return; }   // pressing the key again closes it
-        List<Game> games;
-        try { games = SteamLibrary.Load(); }
-        catch (Exception ex) { DeckHost.ShowOsd("T|E7BA|Steam library: " + ex.Message.Replace("|", "/")); return; }
-        if (games.Count == 0) { DeckHost.ShowOsd("T|E7BA|No installed Steam games found"); return; }
+        List<Game> games = new List<Game>();
+        string problem = null;
+        bool wantSteam = Str(settings, "steam") != "false", wantXbox = Str(settings, "xbox") != "false";
+        if (wantSteam)
+        {
+            try { games.AddRange(SteamLibrary.Load()); }
+            catch (Exception ex) { problem = "Steam: " + ex.Message; }
+        }
+        if (wantXbox)
+        {
+            try { games.AddRange(XboxLibrary.Load()); }
+            catch (Exception ex) { problem = (problem == null ? "" : problem + ", ") + "Xbox: " + ex.Message; }
+        }
+        if (games.Count == 0)
+        {
+            DeckHost.ShowOsd("T|E7BA|" + (problem ?? "No installed games found").Replace("|", "/"));
+            return;
+        }
 
         string sort = Str(settings, "sort") ?? "recent";
         if (sort == "name") games.Sort(delegate (Game a, Game b) { return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase); });
@@ -73,7 +87,7 @@ static class SteamLauncher
         int darkness = 55;
         int.TryParse(Str(settings, "darkness"), out darkness);
         if (darkness <= 0 || darkness > 100) darkness = 55;
-        open = new LibraryOverlay(games, darkness, Str(settings, "title") ?? "Steam Library");
+        open = new LibraryOverlay(games, darkness, Str(settings, "title") ?? (wantSteam && wantXbox ? "Game Library" : wantXbox ? "Xbox Games" : "Steam Library"));
         open.Show();
         open.Activate();
     }
@@ -86,7 +100,9 @@ static class SteamLauncher
 
 class Game
 {
-    public string AppId, Name;
+    public string Source = "steam";   // "steam" or "xbox"
+    public string AppId, Name;        // Steam app id, or for Xbox the Windows app id (Family!App)
+    public string Family, LocalLogo;  // Xbox only
     public long LastPlayed;
     public Image Art;      // portrait 600x900 art when available
     public bool Loading;
@@ -275,6 +291,7 @@ class LibraryOverlay : Form
     readonly List<Game> all;
     List<Game> shown;
     readonly string heading;
+    readonly bool showSource;
     Bitmap backdrop;
     string search = "";
     int selected, scrollRow;
@@ -289,6 +306,7 @@ class LibraryOverlay : Form
     public LibraryOverlay(List<Game> games, int darkness, string heading)
     {
         all = games; shown = new List<Game>(games); this.heading = heading;
+        showSource = games.Exists(delegate (Game x) { return x.Source == "xbox"; }) && games.Exists(delegate (Game x) { return x.Source == "steam"; });
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         Screen scr = Screen.FromPoint(Cursor.Position);
@@ -362,7 +380,15 @@ class LibraryOverlay : Form
             {
                 if (IsDisposed) return;
                 if (g.Art != null) continue;
-                Image img = SteamLibrary.LoadArt(g.AppId, g.Name);
+                Image img;
+                if (g.Source == "xbox")
+                {
+                    List<string> tried = new List<string>();
+                    img = XboxLibrary.LoadArt(g, tried);
+                    if (img == null)
+                        try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "AdamDeckSteamArt.log"), DateTime.Now.ToString("HH:mm:ss") + "  no art for Xbox game " + g.Family + " (" + g.Name + ")\r\n    tried: " + string.Join("\r\n           ", tried.ToArray()) + "\r\n"); } catch { }
+                }
+                else img = SteamLibrary.LoadArt(g.AppId, g.Name);
                 if (img == null) continue;
                 try { BeginInvoke((MethodInvoker)delegate { g.Art = img; Invalidate(); }); } catch { return; }
             }
@@ -500,6 +526,21 @@ class LibraryOverlay : Form
             }
         }
 
+        // small source label in the corner so Steam and Xbox copies are easy to tell apart
+        if (showSource)
+        {
+            string tag = game.Source == "xbox" ? "XBOX" : "STEAM";
+            using (Font f = new Font("Segoe UI Semibold", 10 * s, GraphicsUnit.Pixel))
+            {
+                SizeF ts = g.MeasureString(tag, f);
+                RectangleF pill = new RectangleF(rf.Right - ts.Width - 16 * s, rf.Y + 8 * s, ts.Width + 8 * s, ts.Height + 2 * s);
+                using (GraphicsPath pp = Round(pill, pill.Height / 2))
+                using (SolidBrush pb = new SolidBrush(game.Source == "xbox" ? Color.FromArgb(210, 16, 124, 16) : Color.FromArgb(210, 23, 26, 33)))
+                    g.FillPath(pb, pp);
+                g.DrawString(tag, f, Brushes.White, pill.X + 4 * s, pill.Y + 1 * s);
+            }
+        }
+
         // name under the tile
         using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
         using (SolidBrush b = new SolidBrush(Color.FromArgb(sel ? 255 : 200, 255, 255, 255)))
@@ -527,7 +568,11 @@ class LibraryOverlay : Form
 
     void Launch(Game game)
     {
-        try { Process.Start(new ProcessStartInfo("steam://rungameid/" + game.AppId) { UseShellExecute = true }); }
+        try
+        {
+            if (game.Source == "xbox") Process.Start("explorer.exe", "shell:AppsFolder\\" + game.AppId);
+            else Process.Start(new ProcessStartInfo("steam://rungameid/" + game.AppId) { UseShellExecute = true });
+        }
         catch { }
         DeckHost.ShowOsd("T|E7FC|Launching " + game.Name.Replace("|", "/"));
         Close();
