@@ -160,6 +160,19 @@
       "PropertyInspectorPath": "pi/pc.html"
     },
     {
+      "Icon": "images/brightnessAction",
+      "Name": "Display Brightness",
+      "States": [
+        {
+          "Image": "images/brightnessKey"
+        }
+      ],
+      "SupportedInMultiActions": true,
+      "Tooltip": "Brighten or dim one display, a group, or all of them. Hold to keep going",
+      "UUID": "com.adam.pc.brightness",
+      "PropertyInspectorPath": "pi/brightness.html"
+    },
+    {
       "Icon": "images/steamAction",
       "Name": "Game Library",
       "States": [

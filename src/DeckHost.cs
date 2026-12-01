@@ -3,6 +3,7 @@
 //   com.adam.sonardeck.*  -> SonarDeckPlugin  (Sonar volume, output, presets, mic, mode)
 //   com.adam.deck.*       -> Updater          (the "Deck Update" key)
 //   com.adam.pc.steam     -> SteamLauncher    (Steam library overlay)
+//   com.adam.pc.brightness-> DisplayBrightness (monitor brightness, DDC/CI or software dimming)
 //   com.adam.pc.*         -> PcStats          (CPU / GPU / RAM keys)
 //   everything else       -> HALightPlugin    (Home Assistant buttons + shared HA settings)
 
@@ -81,6 +82,7 @@ static class DeckHost
         SonarDeckPlugin.Init();
         HALightPlugin.Init();
         Updater.Init();
+        DisplayBrightness.Init();
 
         Thread net = new Thread(delegate () { RunSocket(port, registerEvent); });
         net.IsBackground = true;
@@ -134,6 +136,7 @@ static class DeckHost
             if (action != null && action.StartsWith("com.adam.sonardeck.")) SonarDeckPlugin.Handle(msg);
             else if (action != null && action.StartsWith("com.adam.deck.")) Updater.Handle(msg);
             else if (action == "com.adam.pc.steam") SteamLauncher.Handle(msg);
+            else if (action == "com.adam.pc.brightness") DisplayBrightness.Handle(msg);
             else if (action != null && action.StartsWith("com.adam.pc.")) PcStats.Handle(msg);
             else HALightPlugin.Handle(msg);
         }
@@ -149,6 +152,16 @@ static class DeckHost
             catch { }
         }
     }
+
+    // Put the popup back on top (the software dimming layer is "always on top" too)
+    public static void RaiseOsd()
+    {
+        if (osd != null && !osd.IsDisposed && osd.Visible)
+            SetWindowPos(osd.Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
     // One popup shared by everything, so Sonar and light changes never stack two popups
     public static void ShowOsd(string payload)

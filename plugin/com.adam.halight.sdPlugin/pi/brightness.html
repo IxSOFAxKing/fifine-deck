@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .disp { display: flex; align-items: center; padding: 5px 6px; margin: 3px 0; background: #353535; border-radius: 3px; cursor: pointer; }
+  .disp input { flex: none; margin: 0 8px 0 0; }
+  .disp .num { width: 20px; font-weight: bold; color: #ffc850; }
+  .disp .nm { flex: 1; }
+  .disp .tag { font-size: 11px; color: #8a8a8a; margin-left: 6px; white-space: nowrap; }
+  .disp .tag.sw { color: #e0a050; }
+  .btn { flex: 1; padding: 6px; background: #3d6fd6; color: #fff; border: none; border-radius: 3px; cursor: pointer; font: inherit; }
+  .btn.alt { background: #4a4a4a; margin-left: 6px; }
+</style></head>
+<body>
+  <div class="row"><label class="l">Key does</label>
+    <select id="mode">
+      <option value="up">Brighter (hold to keep going)</option>
+      <option value="down">Dimmer (hold to keep going)</option>
+      <option value="set">Set a level</option>
+      <option value="cycle">Cycle through levels</option>
+    </select></div>
+
+  <div style="color:#9a9a9a;margin:10px 0 4px">Displays</div>
+  <label class="disp"><input type="checkbox" id="all"><span class="nm"><b>All displays</b></span></label>
+  <div id="list"><div class="hint" style="margin-left:0">Looking for displays...</div></div>
+  <div class="row"><button class="btn" id="identify">Show display numbers</button><button class="btn alt" id="rescan">Rescan</button></div>
+
+  <div class="row" id="groupRow"><label class="l">As a group</label>
+    <select id="group">
+      <option value="keep">Each keeps its own level (move together)</option>
+      <option value="match">Match them all to the first one</option>
+    </select></div>
+
+  <div class="row" id="stepRow"><label class="l">Step</label><input id="step" type="number" min="1" max="50" style="width:70px;flex:none"><span style="margin-left:6px">% per press</span></div>
+  <div class="row" id="levelRow"><label class="l">Level</label><input id="level" type="number" min="0" max="100" style="width:70px;flex:none"><span style="margin-left:6px">% on tap</span></div>
+  <div class="row" id="holdRow"><label class="l">Hold level</label><input id="holdLevel" type="text" placeholder="(optional)" style="width:90px;flex:none"><span style="margin-left:6px">% when held</span></div>
+  <div class="row" id="levelsRow"><label class="l">Levels</label><input id="levels" type="text" placeholder="100, 70, 40, 10"></div>
+  <div class="hint" id="levelsHint">Tap = next level, hold = previous one.</div>
+
+  <div class="row"><label class="l">Key shows</label>
+    <select id="look">
+      <option value="auto">Automatic</option>
+      <option value="icon">My icon</option>
+      <option value="level">The brightness level</option>
+    </select></div>
+  <div class="row" id="labelRow"><label class="l">Label</label><input id="label" type="text" placeholder="(optional) e.g. Left"></div>
+  <div class="row" id="colorRow"><label class="l">Color</label>
+    <select id="color">
+      <option value="gold">Gold</option><option value="yellow">Yellow</option><option value="orange">Orange</option>
+      <option value="red">Red</option><option value="pink">Pink</option><option value="purple">Purple</option>
+      <option value="blue">Blue</option><option value="cyan">Cyan</option><option value="teal">Teal</option>
+      <option value="green">Green</option><option value="ice">Ice</option><option value="rainbow">Rainbow</option>
+    </select></div>
+
+  <div class="hint" style="margin-left:0">
+    <b>Hardware</b> displays change their real backlight, like Twinkle Tray does.
+    <b style="color:#e0a050">Software</b> displays don't accept brightness commands, so they're dimmed with a dark layer instead.
+    That can only make them darker than their own setting, and exclusive-fullscreen games cover it.
+    To get hardware control on a monitor, turn on <i>DDC/CI</i> in its own on-screen menu, then press Rescan.
+  </div>
+
+  <script>
+    var ws = null, ctx = null, settings = {}, actionUUID = "com.adam.pc.brightness", found = null;
+    var F = ["mode", "group", "step", "level", "holdLevel", "levels", "look", "label", "color"];
+    var DEF = { mode: "up", group: "keep", step: "10", level: "100", holdLevel: "", levels: "100, 70, 40, 10", look: "auto", label: "", color: "gold" };
+
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+      ctx = uuid;
+      try { var ai = JSON.parse(actionInfo); actionUUID = ai.action || actionUUID; settings = (ai.payload || {}).settings || {}; } catch (e) {}
+      ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = function () {
+        ws.send(JSON.stringify({ event: registerEvent, uuid: uuid }));
+        fill(); save(); ask("list");
+      };
+      ws.onmessage = function (e) {
+        var m = JSON.parse(e.data);
+        if (m.event === "sendToPropertyInspector" && m.payload && m.payload.displays) { found = m.payload.displays; drawList(); }
+      };
+      fill();
+    }
+    function ask(cmd) {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "sendToPlugin", action: actionUUID, context: ctx, payload: { cmd: cmd } }));
+    }
+    function chosen() { return (settings.displays && settings.displays !== "all") ? settings.displays.split("|") : []; }
+
+    function drawList() {
+      var box = document.getElementById("list"), ids = chosen(), all = ids.length === 0;
+      document.getElementById("all").checked = all;
+      if (!found) return;
+      if (found.length === 0) { box.innerHTML = '<div class="hint" style="margin-left:0">No displays found.</div>'; return; }
+      box.innerHTML = "";
+      found.forEach(function (d) {
+        var row = document.createElement("label"); row.className = "disp";
+        var cb = document.createElement("input"); cb.type = "checkbox"; cb.value = d.id; cb.dataset.name = d.name;
+        cb.checked = all || ids.indexOf(d.id) >= 0;
+        cb.addEventListener("change", fromChecks);
+        row.appendChild(cb);
+        row.insertAdjacentHTML("beforeend",
+          '<span class="num">' + d.number + '</span><span class="nm">' + esc(d.name) + (d.primary ? ' <span class="tag">main</span>' : '') +
+          '</span><span class="tag' + (d.hardware ? '' : ' sw') + '">' + (d.hardware ? 'Hardware' : 'Software') + ' · ' + d.level + '%</span>');
+        box.appendChild(row);
+      });
+      rows();
+    }
+    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+    function fromChecks() {
+      var cbs = document.querySelectorAll("#list input"), ids = [], names = [];
+      for (var i = 0; i < cbs.length; i++) if (cbs[i].checked) { ids.push(cbs[i].value); names.push(cbs[i].dataset.name); }
+      if (ids.length === 0 || ids.length === cbs.length) { settings.displays = "all"; delete settings.displayNames; }
+      else { settings.displays = ids.join("|"); settings.displayNames = names.join("|"); }
+      drawList(); save();
+    }
+
+    function fill() {
+      F.forEach(function (k) { document.getElementById(k).value = settings[k] !== undefined ? settings[k] : DEF[k]; });
+      drawList(); rows();
+    }
+    function rows() {
+      var m = document.getElementById("mode").value, look = document.getElementById("look").value;
+      var many = chosen().length !== 1;
+      var showsLevel = look === "level" || (look === "auto" && (m === "set" || m === "cycle"));
+      document.getElementById("groupRow").style.display = (many && (m === "up" || m === "down")) ? "" : "none";
+      document.getElementById("stepRow").style.display = (m === "up" || m === "down") ? "" : "none";
+      document.getElementById("levelRow").style.display = m === "set" ? "" : "none";
+      document.getElementById("holdRow").style.display = m === "set" ? "" : "none";
+      document.getElementById("levelsRow").style.display = m === "cycle" ? "" : "none";
+      document.getElementById("levelsHint").style.display = m === "cycle" ? "" : "none";
+      document.getElementById("labelRow").style.display = showsLevel ? "" : "none";
+      document.getElementById("colorRow").style.display = showsLevel ? "" : "none";
+    }
+    function save() {
+      F.forEach(function (k) { settings[k] = document.getElementById(k).value.trim(); });
+      if (!settings.displays) settings.displays = "all";
+      rows();
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+      F.forEach(function (k) { var el = document.getElementById(k); el.addEventListener("change", save); el.addEventListener("input", save); });
+      document.getElementById("all").addEventListener("change", function () {
+        settings.displays = "all"; delete settings.displayNames; drawList(); save();
+      });
+      document.getElementById("identify").addEventListener("click", function () { ask("identify"); });
+      document.getElementById("rescan").addEventListener("click", function () {
+        document.getElementById("list").innerHTML = '<div class="hint" style="margin-left:0">Looking for displays...</div>'; ask("rescan");
+      });
+    });
+  </script>
+</body></html>

@@ -525,6 +525,8 @@ class Osd : Form
     bool muted;
     bool deviceMode;          // true = showing an output-device switch
     bool lightMode;           // true = showing a light's brightness (bulb icon)
+    bool screenMode;          // true = showing a display's brightness (sun icon)
+    string onScreen;          // "\\.\DISPLAY2": show the popup on that display instead of the main one
     string customGlyph;       // set for "T|glyph|text" popups (preset names, mic, mode)
     string deviceName;
     bool headphones;
@@ -700,6 +702,7 @@ class Osd : Form
     void Parse(string payload)
     {
         string[] p = payload.Split('|');
+        screenMode = false; onScreen = null;
         if (p[0] == "D" && p.Length >= 3)
         {
             deviceMode = true; lightMode = false; customGlyph = null; deviceName = p[1]; headphones = p[2] == "1";
@@ -710,10 +713,11 @@ class Osd : Form
             int code;
             customGlyph = int.TryParse(p[1], System.Globalization.NumberStyles.HexNumber, null, out code) ? ((char)code).ToString() : null;
         }
-        else if ((p[0] == "V" || p[0] == "L") && p.Length >= 4)
+        else if ((p[0] == "V" || p[0] == "L" || p[0] == "S") && p.Length >= 4)
         {
-            deviceMode = false; lightMode = p[0] == "L"; customGlyph = null;
+            deviceMode = false; lightMode = p[0] == "L"; screenMode = p[0] == "S"; customGlyph = null;
             channel = p[1]; int.TryParse(p[2], out vol); muted = p[3] == "1";
+            if (screenMode && p.Length >= 5 && p[4].Length > 0) onScreen = p[4];
         }
     }
 
@@ -727,6 +731,9 @@ class Osd : Form
                 w = (int)Math.Max(200 * s, Math.Min(420 * s, g.MeasureString(deviceName, textFont).Width + 70 * s));
         }
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        if (onScreen != null)
+            foreach (Screen sc in Screen.AllScreens)
+                if (string.Equals(sc.DeviceName, onScreen, StringComparison.OrdinalIgnoreCase)) area = sc.WorkingArea;
         Rectangle b = new Rectangle(area.Left + (area.Width - w) / 2, area.Bottom - h - (int)(24 * s), w, h);
         if (surface == null || surface.Width != w || surface.Height != h)
         {
@@ -763,6 +770,7 @@ class Osd : Form
 
     string Glyph()
     {
+        if (screenMode) return "\uE706"; // Brightness (sun)
         if (lightMode) return "\uE82F";  // Lightbulb
         if (muted)     return "";   // Mute
         if (vol == 0)  return "";   // Volume0

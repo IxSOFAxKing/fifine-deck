@@ -16,6 +16,7 @@ Windows 11-style popup.
 | **HA Gauge** | Live value on the key (print progress, temperatures, any sensor) | - |
 | **HA Media** | Play/pause, skip, volume (repeats), mute or power - your choice; shows now-playing artwork | A second action of your choice |
 | **PC Monitor** | Opens Task Manager | - (shows live CPU / GPU / RAM usage, temps, VRAM, power with a graph) |
+| **Display Brightness** | Brighter / dimmer step, jump to a level, or cycle levels - for one display, a group, or all | Ramp until released (or a second level / previous level) |
 | **Game Library** | Opens a frosted overlay of all installed Steam and Xbox app games (mouse, keyboard or Xbox controller to pick) | - |
 | **Deck Update** | Check for updates | Install the update |
 
