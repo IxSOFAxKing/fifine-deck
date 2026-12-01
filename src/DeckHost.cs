@@ -2,6 +2,7 @@
 // It owns the one connection to the Fifine software and hands each message to the right part:
 //   com.adam.sonardeck.*  -> SonarDeckPlugin  (Sonar volume, output, presets, mic, mode)
 //   com.adam.deck.*       -> Updater          (the "Deck Update" key)
+//   com.adam.pc.steam     -> SteamLauncher    (Steam library overlay)
 //   com.adam.pc.*         -> PcStats          (CPU / GPU / RAM keys)
 //   everything else       -> HALightPlugin    (Home Assistant buttons + shared HA settings)
 
@@ -112,6 +113,7 @@ static class DeckHost
         {
             if (action != null && action.StartsWith("com.adam.sonardeck.")) SonarDeckPlugin.Handle(msg);
             else if (action != null && action.StartsWith("com.adam.deck.")) Updater.Handle(msg);
+            else if (action == "com.adam.pc.steam") SteamLauncher.Handle(msg);
             else if (action != null && action.StartsWith("com.adam.pc.")) PcStats.Handle(msg);
             else HALightPlugin.Handle(msg);
         }

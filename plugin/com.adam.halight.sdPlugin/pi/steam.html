@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<body>
+  <div class="row"><label class="l">Order</label>
+    <select id="sort"><option value="recent">Recently played first</option><option value="name">A to Z</option></select></div>
+  <div class="row"><label class="l">Darkness</label><input id="darkness" type="number" min="10" max="95" value="55" style="width:70px;flex:none"><span style="margin-left:6px">% (how dark the frosted background is)</span></div>
+  <div class="row"><label class="l">Title</label><input id="title" type="text" placeholder="Steam Library"></div>
+  <div class="hint" style="margin-left:0">Press the key to open your installed Steam games over the screen; press it again to close.<br><br>
+  <b>Mouse:</b> click a game to play, click empty space to close.<br>
+  <b>Keyboard:</b> arrows, Enter to play, Esc to close, just type to search.<br>
+  <b>Xbox controller:</b> d-pad / stick, A to play, B to close, LB / RB to page.<br><br>
+  Artwork comes from Steam's cache; missing pictures are downloaded once from Steam.</div>
+  <script>
+    var ws = null, ctx = null, settings = {};
+    var F = ["sort", "darkness", "title"], DEF = { sort: "recent", darkness: "55", title: "" };
+    function connectElgatoStreamDeckSocket(port, uuid, registerEvent, info, actionInfo) {
+      ctx = uuid;
+      try { settings = (JSON.parse(actionInfo).payload || {}).settings || {}; } catch (e) {}
+      ws = new WebSocket("ws://127.0.0.1:" + port);
+      ws.onopen = function () { ws.send(JSON.stringify({ event: registerEvent, uuid: uuid })); fill(); save(); };
+      fill();
+    }
+    function fill() { F.forEach(function (k) { document.getElementById(k).value = settings[k] !== undefined ? settings[k] : DEF[k]; }); }
+    function save() {
+      F.forEach(function (k) { settings[k] = document.getElementById(k).value.trim(); });
+      if (!settings.title) delete settings.title;
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ event: "setSettings", context: ctx, payload: settings }));
+    }
+    document.addEventListener("DOMContentLoaded", function () {
+      F.forEach(function (k) { var el = document.getElementById(k); el.addEventListener("change", save); el.addEventListener("input", save); });
+    });
+  </script>
+</body></html>

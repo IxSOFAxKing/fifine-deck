@@ -160,6 +160,19 @@
       "PropertyInspectorPath": "pi/pc.html"
     },
     {
+      "Icon": "images/steamAction",
+      "Name": "Steam Library",
+      "States": [
+        {
+          "Image": "images/steamKey"
+        }
+      ],
+      "SupportedInMultiActions": false,
+      "Tooltip": "Open a see-through overlay with all your installed Steam games and pick one to play",
+      "UUID": "com.adam.pc.steam",
+      "PropertyInspectorPath": "pi/steam.html"
+    },
+    {
       "Icon": "images/updateAction",
       "Name": "Deck Update",
       "States": [
