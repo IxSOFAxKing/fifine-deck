@@ -1,9 +1,12 @@
 # Builds the plugin on Windows and publishes AdamDeck.zip as a GitHub release.
-# To release a new version:  git tag v2.0.1 && git push --tags   (or run it from the Actions tab)
+# To release a new version: change the number in the VERSION file and push to main
+# (or push a v* tag, or run it by hand from the Actions tab).
 name: Release
 
 on:
   push:
+    branches: [main]
+    paths: ['VERSION']
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -24,7 +27,9 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          $v = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.version }}' } else { '${{ github.ref_name }}' }
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') { $v = '${{ inputs.version }}' }
+          elseif ('${{ github.ref_type }}' -eq 'tag') { $v = '${{ github.ref_name }}' }
+          else { $v = (Get-Content VERSION -Raw).Trim() }
           $v = $v.TrimStart('v')
           "version=$v" >> $env:GITHUB_OUTPUT
 

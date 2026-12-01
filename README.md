@@ -44,9 +44,5 @@ Tick *Auto-install* in its settings to skip the hold.
 
 ## Releasing (for development)
 
-Tag a version and push it; GitHub Actions builds `AdamDeck.zip` and publishes the release:
-
-```
-git tag v2.0.1
-git push --tags
-```
+Change the number in `VERSION` and push to `main`. GitHub Actions builds `AdamDeck.zip` and
+publishes it as release `v<VERSION>`; every installed copy then sees the update on its Deck Update key.
