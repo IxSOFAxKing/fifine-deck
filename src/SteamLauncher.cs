@@ -32,12 +32,24 @@ static class SteamLauncher
         Dictionary<string, object> m = new JavaScriptSerializer().DeserializeObject(msg) as Dictionary<string, object>;
         if (m == null) return;
         object ev; m.TryGetValue("event", out ev);
-        if ((ev as string) != "keyDown") return;
-        Dictionary<string, object> settings = null;
+        Dictionary<string, object> payload = null, settings = null;
         object p;
-        if (m.TryGetValue("payload", out p) && p is Dictionary<string, object>)
+        if (m.TryGetValue("payload", out p)) payload = p as Dictionary<string, object>;
+
+        if ((ev as string) == "sendToPlugin")
         {
-            object s; ((Dictionary<string, object>)p).TryGetValue("settings", out s);
+            // "Open the overlay now" button in the key's settings (sends its current settings along)
+            object cmd = null;
+            if (payload != null) payload.TryGetValue("cmd", out cmd);
+            if ((cmd as string) != "open") return;
+            object s2 = null; payload.TryGetValue("settings", out s2);
+            Open(s2 as Dictionary<string, object> ?? new Dictionary<string, object>());
+            return;
+        }
+        if ((ev as string) != "keyDown") return;
+        if (payload != null)
+        {
+            object s; payload.TryGetValue("settings", out s);
             settings = s as Dictionary<string, object>;
         }
         Open(settings ?? new Dictionary<string, object>());
