@@ -56,5 +56,7 @@ publishes it as release `v<VERSION>`; every installed copy then sees the update 
 While the Fifine software is running, Deck Tools puts a speaker icon in the system tray. Click it for a
 Windows 11 style flyout with a slider and mute button for every Sonar channel (Game, Chat, Media, Aux, Mic).
 Drag or scroll to change a level, click a channel's icon to mute it, click anywhere else to close.
-The gear opens SteelSeries GG. The background follows the same `backdrop.txt` setting as the volume popup.
+The gear opens the mixer's settings: pick which channels show, choose the tray icon (or use your own .png/.ico),
+and open SteelSeries GG. Settings are saved in `%APPDATA%\SonarOSD\mixer.txt`.
+The background follows the same `backdrop.txt` setting as the volume popup.
 
