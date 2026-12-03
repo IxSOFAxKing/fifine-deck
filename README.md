@@ -50,3 +50,11 @@ Tick *Auto-install* in its settings to skip the hold.
 
 Change the number in `VERSION` and push to `main`. GitHub Actions builds `AdamDeck.zip` and
 publishes it as release `v<VERSION>`; every installed copy then sees the update on its Deck Update key.
+
+## Sonar mixer (tray icon)
+
+While the Fifine software is running, Deck Tools puts a speaker icon in the system tray. Click it for a
+Windows 11 style flyout with a slider and mute button for every Sonar channel (Game, Chat, Media, Aux, Mic).
+Drag or scroll to change a level, click a channel's icon to mute it, click anywhere else to close.
+The gear opens SteelSeries GG. The background follows the same `backdrop.txt` setting as the volume popup.
+

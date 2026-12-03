@@ -616,7 +616,7 @@ class Osd : Form
     static string bdMode;
     static int bdDarkness = -1;
     static int bdBlur = -1;
-    static int BlurAmount() { ReadBackdropFile(); return bdBlur >= 0 ? bdBlur : 40; }
+    internal static int BlurAmount() { ReadBackdropFile(); return bdBlur >= 0 ? bdBlur : 40; }
 
     static void ReadBackdropFile()
     {
@@ -652,9 +652,9 @@ class Osd : Form
         if (bdMode == null) bdMode = WindowsBuild() >= 22621 ? "system" : "acrylic";
     }
 
-    static string BackdropMode() { ReadBackdropFile(); return bdMode; }
+    internal static string BackdropMode() { ReadBackdropFile(); return bdMode; }
 
-    static int Darkness(int def) { ReadBackdropFile(); return bdDarkness >= 0 ? bdDarkness : def; }
+    internal static int Darkness(int def) { ReadBackdropFile(); return bdDarkness >= 0 ? bdDarkness : def; }
 
     static int WindowsBuild()
     {
@@ -666,7 +666,10 @@ class Osd : Form
         catch { return 0; }
     }
 
-    void ApplyBackdrop()
+    void ApplyBackdrop() { ApplyBackdropTo(Handle, dark, tint); }
+
+    // Shared with the Sonar mixer flyout, so both look the same
+    internal static void ApplyBackdropTo(IntPtr Handle, bool dark, Color tint)
     {
         string mode = BackdropMode();
         if (mode == "blur")
@@ -765,7 +768,7 @@ class Osd : Form
         surface = new Bitmap(w, h, w * 4, System.Drawing.Imaging.PixelFormat.Format32bppPArgb, bits);
     }
 
-    static System.Drawing.Drawing2D.GraphicsPath RoundRect(RectangleF r, float rad)
+    internal static System.Drawing.Drawing2D.GraphicsPath RoundRect(RectangleF r, float rad)
     {
         float d = rad * 2;
         System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath();
@@ -807,14 +810,14 @@ class Osd : Form
             {
                 using (Graphics g = Graphics.FromImage(shot)) g.CopyFromScreen(r.Location, Point.Empty, r.Size);
                 if (behind != null) behind.Dispose();
-                behind = BlurImage(shot, BlurAmount());
+                behind = BlurImage(shot, BlurAmount(), s);
             }
         }
         catch { behind = null; }
     }
 
     // Shrink then enlarge with smooth scaling: a fast, good-looking blur. amount 0-100.
-    Bitmap BlurImage(Bitmap src, int amount)
+    internal static Bitmap BlurImage(Bitmap src, int amount, float s)
     {
         // Blur a slightly bigger picture (edges extended outward) and keep the middle,
         // so the corners never fade or darken
@@ -827,7 +830,7 @@ class Osd : Form
                 g.DrawImage(src, new Rectangle(0, 0, padded.Width, padded.Height));   // stretched copy fills the border
                 g.DrawImage(src, pad, pad, src.Width, src.Height);                     // real picture in the middle
             }
-            using (Bitmap blurred = BlurCore(padded, amount))
+            using (Bitmap blurred = BlurCore(padded, amount, s))
             {
                 Bitmap result = new Bitmap(src.Width, src.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
                 using (Graphics g = Graphics.FromImage(result))
@@ -840,7 +843,7 @@ class Osd : Form
         }
     }
 
-    Bitmap BlurCore(Bitmap src, int amount)
+    static Bitmap BlurCore(Bitmap src, int amount, float s)
     {
         Bitmap result = new Bitmap(src.Width, src.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         float factor = 1f + amount * 0.24f * s;   // 0 = sharp, 100 = very soft
@@ -1233,6 +1236,41 @@ static class Audio
         ev.GetMasterVolumeLevelScalar(out level);
         vol = (int)Math.Round(level * 100f);
         ev.GetMute(out muted);
+    }
+
+    // ---- for the mixer flyout ----
+
+    // Every active Sonar device Windows has: { friendly name, flow } (flow 0 = playback, 1 = recording)
+    public static List<KeyValuePair<string, int>> SonarDevices()
+    {
+        List<KeyValuePair<string, int>> r = new List<KeyValuePair<string, int>>();
+        for (int flow = 0; flow <= 1; flow++)
+        {
+            IMMDeviceEnumerator en = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            IMMDeviceCollection col;
+            en.EnumAudioEndpoints(flow, 1, out col);
+            int count;
+            col.GetCount(out count);
+            PropertyKey friendlyName = new PropertyKey(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
+            for (int i = 0; i < count; i++)
+            {
+                IMMDevice dev;
+                col.Item(i, out dev);
+                IPropertyStore ps;
+                dev.OpenPropertyStore(0, out ps);
+                PropVariant pv;
+                ps.GetValue(ref friendlyName, out pv);
+                string name = pv.vt == 31 ? Marshal.PtrToStringUni(pv.p) : "";
+                if (name.IndexOf("Sonar - ", StringComparison.OrdinalIgnoreCase) >= 0) r.Add(new KeyValuePair<string, int>(name, flow));
+            }
+        }
+        return r;
+    }
+
+    // The volume control of one device, found by its exact friendly name
+    public static IAudioEndpointVolume Endpoint(string exactName, int flow)
+    {
+        return FindEndpoint(exactName, flow);
     }
 
     // The Sonar microphone is a recording device, so it's looked up among capture endpoints

@@ -83,6 +83,7 @@ static class DeckHost
         HALightPlugin.Init();
         Updater.Init();
         DisplayBrightness.Init();
+        SonarMixer.Init();     // tray icon + Sonar volume flyout
 
         Thread net = new Thread(delegate () { RunSocket(port, registerEvent); });
         net.IsBackground = true;
