@@ -37,6 +37,20 @@ Add a **Deck Update** key. It shows the installed version and lights up when a n
 available. Hold it to install; the Fifine software closes, updates and reopens on its own.
 Tick *Auto-install* in its settings to skip the hold.
 
+## Home Assistant dashboard
+
+If these helpers exist in Home Assistant, Deck Tools keeps them in step with the PC, both ways:
+
+| Helper | Follows |
+|---|---|
+| `input_number.pc_sonar_game` / `chat` / `media` / `aux` / `mic` | Sonar volume |
+| `input_boolean.pc_sonar_<channel>_mute` | Sonar mute |
+| `input_number.pc_display_1`, `_2`, `_3`... | Brightness, displays numbered left to right (Twinkle Tray or software dimming; paused in Remote Desktop) |
+| `input_text.pc_game`, `input_text.pc_game_art` | The running Steam or Xbox app game and its picture (PC to Home Assistant only) |
+
+It uses the address and token already saved for the Home Assistant keys. When it connects, the PC's levels are sent to
+Home Assistant first, so restarting Home Assistant never changes a volume or a screen.
+
 ## Popup look
 
 `%APPDATA%\SonarOSD\backdrop.txt` (restart the Fifine software after changing it):

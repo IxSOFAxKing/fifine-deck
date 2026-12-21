@@ -57,11 +57,20 @@ static class XboxLibrary
                                    ?? Attr(x, "//*[local-name()='ShellVisuals']", "Square150x150Logo")
                                    ?? Attr(x, "//*[local-name()='ShellVisuals']", "StoreLogo");
 
+                        List<string> programs = new List<string>();
+                        foreach (XmlNode e in x.SelectNodes("//*[local-name()='Executable']"))
+                        {
+                            XmlAttribute a = e.Attributes == null ? null : e.Attributes["Name"];
+                            string p = a == null ? "" : Path.GetFileNameWithoutExtension(a.Value);
+                            if (p.Length > 0 && !p.Equals("gamelaunchhelper", StringComparison.OrdinalIgnoreCase)) programs.Add(p);
+                        }
+
                         games.Add(new Game
                         {
                             Source = "xbox",
                             AppId = family + "!" + appId,       // what Windows uses to start it
                             Family = family,
+                            Programs = programs,
                             Name = name,
                             LocalLogo = logo == null ? null : Path.Combine(folder, logo),
                             LastPlayed = 0   // Windows doesn't record when Xbox games were last played
@@ -99,6 +108,37 @@ static class XboxLibrary
     }
 
     // ---------------- artwork ----------------
+
+    // Address of a wide picture for the Home Assistant dashboard ("" if the Store has none). Also fills in the Store's title.
+    public static string WideArtUrl(Game g)
+    {
+        try
+        {
+            string url = "https://displaycatalog.mp.microsoft.com/v7.0/products/lookup?alternateId=PackageFamilyName&value=" +
+                         Uri.EscapeDataString(g.Family) + "&market=US&languages=en-us&fieldsTemplate=details";
+            string json;
+            using (WebClient wc = new WebClient()) { wc.Encoding = System.Text.Encoding.UTF8; wc.Headers[HttpRequestHeader.UserAgent] = "AdamDeck"; json = wc.DownloadString(url); }
+            object[] products = Get(new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(json) as Dictionary<string, object>, "Products") as object[];
+            object[] lps = products == null || products.Length == 0 ? null : Get(products[0] as Dictionary<string, object>, "LocalizedProperties") as object[];
+            Dictionary<string, object> lp = lps == null || lps.Length == 0 ? null : lps[0] as Dictionary<string, object>;
+            string title = Get(lp, "ProductTitle") as string;
+            if (!string.IsNullOrEmpty(title)) g.Name = title;
+            object[] images = Get(lp, "Images") as object[];
+            if (images != null)
+                foreach (string want in new[] { "SuperHeroArt", "TitledHeroArt", "Poster", "BoxArt" })
+                    foreach (object o in images)
+                    {
+                        Dictionary<string, object> im = o as Dictionary<string, object>;
+                        string uri = Get(im, "Uri") as string;
+                        if (string.IsNullOrEmpty(uri) || !string.Equals(Get(im, "ImagePurpose") as string, want, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (uri.StartsWith("//")) uri = "https:" + uri;
+                        if (uri.StartsWith("http://")) uri = "https://" + uri.Substring(7);
+                        return uri;
+                    }
+        }
+        catch { }
+        return "";
+    }
 
     public static Image LoadArt(Game g, List<string> tried)
     {

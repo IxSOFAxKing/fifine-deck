@@ -78,6 +78,8 @@ static partial class HALightPlugin
     // Started by DeckHost (the combined plugin)
     internal static void Init()
     {
+        Sync.LinkEverything();
+        Sync.Start();
         StartLiveUpdates();
     }
 

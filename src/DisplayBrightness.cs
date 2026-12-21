@@ -544,6 +544,39 @@ static class DisplayBrightness
         pollTimer.Start();
     }
 
+    // ---------------- Home Assistant dashboard (HASync.cs) ----------------
+
+    static DateTime syncReadAt = DateTime.MinValue;
+
+    // Level of display 1, 2, 3... (left to right), or -1 while it isn't known. In Remote Desktop the screens
+    // aren't the ones on the desk, so there's nothing to report then.
+    public static int SyncLevel(int number)
+    {
+        if (!ready || SystemInformation.TerminalServerSession) return -1;
+        List<Display> all = displays;
+        if ((DateTime.UtcNow - syncReadAt).TotalSeconds > 4)
+        {
+            // ask Twinkle Tray again, to follow changes made there
+            syncReadAt = DateTime.UtcNow;
+            foreach (Display d in all)
+            {
+                if (!d.Hardware || d.Wake == null) continue;
+                lock (d) { if (d.PendingDelta != 0 || d.PendingSet >= 0 || (DateTime.UtcNow - d.ReadAt).TotalSeconds < 3) continue; d.NeedRead = true; }
+                d.Wake.Set();
+            }
+        }
+        Display hit = all.Find(x => x.Number == number);
+        return hit == null || (hit.Hardware && !hit.Known) ? -1 : hit.Predicted;
+    }
+
+    // UI thread
+    public static void SyncSet(int number, int level)
+    {
+        if (!ready || SystemInformation.TerminalServerSession) return;
+        Display d = displays.Find(x => x.Number == number);
+        if (d != null) Change(new List<Display> { d }, 0, Clamp(level), false);
+    }
+
     // ---------------- Twinkle Tray ----------------
 
     // Twinkle Tray listens on a local pipe (\\.\pipe\twinkle-tray\cmds) - the same one its own --List uses.

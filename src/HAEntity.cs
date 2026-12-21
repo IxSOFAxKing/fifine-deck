@@ -365,6 +365,7 @@ static partial class HALightPlugin
                 Dictionary<string, object> auth = Json.DeserializeObject(LiveReceive(s)) as Dictionary<string, object>;
                 if (S(auth, "type") != "auth_ok") throw new Exception("auth failed");
                 LiveSend(s, "{\"id\":1,\"type\":\"subscribe_events\",\"event_type\":\"state_changed\"}");
+                Sync.Connected();
 
                 while (s.State == WebSocketState.Open && gen == liveGeneration)
                 {
@@ -376,10 +377,12 @@ static partial class HALightPlugin
                     string entity = S(data, "entity_id");
                     Dictionary<string, object> ns = Get(data, "new_state") as Dictionary<string, object>;
                     if (entity == null || ns == null) continue;
+                    Sync.Changed(entity, Get(data, "old_state") as Dictionary<string, object>, ns);
                     ui.BeginInvoke((MethodInvoker)delegate { if (IsTracked(entity)) OnState(entity, ns); });
                 }
             }
             catch { }
+            Sync.Disconnected();
             if (gen == liveGeneration) Thread.Sleep(10000);   // lost connection: try again shortly
         }
     }

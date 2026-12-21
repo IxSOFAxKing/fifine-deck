@@ -103,6 +103,7 @@ class Game
     public string Source = "steam";   // "steam" or "xbox"
     public string AppId, Name;        // Steam app id, or for Xbox the Windows app id (Family!App)
     public string Family, LocalLogo;  // Xbox only
+    public List<string> Programs = new List<string>();   // Xbox only: program names, without ".exe"
     public long LastPlayed;
     public Image Art;      // portrait 600x900 art when available
     public bool Loading;
@@ -262,6 +263,28 @@ static class SteamLibrary
             if (!string.IsNullOrEmpty(h)) header = "https://shared.cloudflare.steamstatic.com/store_item_assets/" + fmt.Replace("${FILENAME}", h);
         }
         catch (Exception ex) { tried.Add("store service failed: " + ex.Message); }
+    }
+
+    // Address of a wide picture for the Home Assistant dashboard: the big library banner, or the store header
+    public static string WideArtUrl(string appId)
+    {
+        try
+        {
+            string q = "{\"ids\":[{\"appid\":" + appId + "}],\"context\":{\"language\":\"english\",\"country_code\":\"US\"},\"data_request\":{\"include_assets\":true}}";
+            string json;
+            using (WebClient wc = new WebClient()) { wc.Headers[HttpRequestHeader.UserAgent] = "AdamDeck"; json = wc.DownloadString("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + Uri.EscapeDataString(q)); }
+            object[] items = Get(Get(new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>, "response") as Dictionary<string, object>, "store_items") as object[];
+            Dictionary<string, object> assets = items == null || items.Length == 0 ? null : Get(items[0] as Dictionary<string, object>, "assets") as Dictionary<string, object>;
+            string fmt = Get(assets, "asset_url_format") as string;
+            if (fmt != null)
+                foreach (string key in new[] { "library_hero", "header" })
+                {
+                    string fn = Get(assets, key) as string;
+                    if (!string.IsNullOrEmpty(fn)) return "https://shared.cloudflare.steamstatic.com/store_item_assets/" + fmt.Replace("${FILENAME}", fn);
+                }
+        }
+        catch { }
+        return "https://cdn.cloudflare.steamstatic.com/steam/apps/" + appId + "/header.jpg";
     }
 
     static Image Download(string url, string file, List<string> tried)
