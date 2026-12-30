@@ -73,6 +73,56 @@ static class DisplayBrightness
         }
         catch { }
         Scan(null);   // also puts any software dimming back the way it was
+        WatchTwinkle();
+    }
+
+    // ---------------- following Twinkle Tray ----------------
+
+    // What Twinkle Tray reported at the last scan, e.g. "closed", "" (running, no monitors found yet)
+    // or "5&2a1b&0&UID4352:ddcci|...". When this changes we look at the displays again, so it doesn't
+    // matter whether the Fifine software or Twinkle Tray starts first after a restart.
+    static string scannedSig = null;
+    static bool checking;
+
+    static string Sig(Dictionary<string, Twinkle.Mon> tt)
+    {
+        if (tt == null) return "closed";
+        List<string> parts = new List<string>();
+        foreach (Twinkle.Mon m in tt.Values) if (m.Type != "none" && !string.IsNullOrEmpty(m.Key)) parts.Add(m.Key.ToUpperInvariant() + ":" + m.Type);
+        parts.Sort(StringComparer.Ordinal);
+        return string.Join("|", parts.ToArray());
+    }
+
+    static void WatchTwinkle()
+    {
+        System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 5000 };
+        t.Tick += delegate
+        {
+            if (checking || scannedSig == null) return;
+            lock (gate) if (scanning) return;
+            checking = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string now = "closed";
+                try { now = Sig(Twinkle.List(false)); } catch { }
+                Ui.BeginInvoke((MethodInvoker)delegate
+                {
+                    checking = false;
+                    if (now == scannedSig) return;
+                    Log("Twinkle Tray changed (" + Describe(scannedSig) + " -> " + Describe(now) + "): looking at the displays again");
+                    Scan(null);
+                });
+            });
+        };
+        t.Start();
+    }
+
+    static string Describe(string sig)
+    {
+        if (sig == null) return "not checked";
+        if (sig == "closed") return "closed";
+        if (sig == "") return "running, no monitors yet";
+        return sig.Split('|').Length + " monitor(s)";
     }
 
     // Find the displays and ask Twinkle Tray which ones it controls. Runs in the background; 'then' runs on the UI thread after.
@@ -105,6 +155,11 @@ static class DisplayBrightness
         Dictionary<string, string[]> names = TargetNames();   // \\.\DISPLAY1 -> friendly name, device path
         Dictionary<string, int> saved = LoadSoftwareLevels();
         Dictionary<string, Twinkle.Mon> tt = Twinkle.List(true);   // null = Twinkle Tray isn't running
+        string sig = Sig(tt);
+        // Twinkle Tray is up and has found its monitors. Until then (closed, or still starting after a restart)
+        // it can't tell us which displays are its own, so nothing is turned into a software display.
+        bool ttReady = sig != "closed" && sig != "";
+        List<string> forget = new List<string>();
         List<Display> list = new List<Display>();
         foreach (Screen sc in screens)
         {
@@ -123,15 +178,16 @@ static class DisplayBrightness
             if (tm != null)
             {
                 d.Hardware = true; d.Known = true; d.Level = tm.Brightness; d.ReadAt = DateTime.UtcNow;   // Twinkle Tray controls it
+                if (saved.ContainsKey(d.Id)) forget.Add(d.Id);   // an old software note for it: never use it again
             }
-            else if (tt != null || saved.ContainsKey(d.Id))
+            else if (ttReady || saved.ContainsKey(d.Id))
             {
-                // Twinkle Tray is running but can't control this one (or it was a software display before)
+                // Twinkle Tray has its monitors and this isn't one of them (or it was a software display before)
                 d.Level = saved.TryGetValue(d.Id, out lv) ? Clamp(lv) : 100;
             }
             else
             {
-                // Twinkle Tray is closed and we've never seen this display: it waits for Twinkle Tray
+                // Twinkle Tray is closed or still starting: this display waits for it
                 d.Hardware = true; d.Known = false;
             }
             list.Add(d);
@@ -143,7 +199,9 @@ static class DisplayBrightness
             return c != 0 ? c : a.Bounds.Top.CompareTo(b.Bounds.Top);
         });
         for (int i = 0; i < list.Count; i++) list[i].Number = i + 1;
-        if (tt == null) Log("Twinkle Tray isn't running");
+        if (forget.Count > 0) ForgetSoftware(forget);
+        scannedSig = sig;
+        Log("Twinkle Tray: " + Describe(sig));
         Log("found " + list.Count + " display(s): " + string.Join(", ", list.ConvertAll(x => x.Number + "=" + x.Name + (x.Hardware ? " [Twinkle Tray " + x.TwinkleKey + (x.Known ? "" : ", not running") + "]" : " [software]")).ToArray()));
         return list;
     }
@@ -306,6 +364,20 @@ static class DisplayBrightness
         }
         catch { }
         return r;
+    }
+
+    static void ForgetSoftware(List<string> ids)
+    {
+        try
+        {
+            Dictionary<string, int> all = LoadSoftwareLevels();
+            foreach (string id in ids) all.Remove(id);
+            List<string> lines = new List<string>();
+            foreach (KeyValuePair<string, int> kv in all) lines.Add(kv.Key + "\t" + kv.Value);
+            File.WriteAllLines(SavedFile, lines.ToArray());
+            Log("forgot old software dimming for " + ids.Count + " display(s) Twinkle Tray controls");
+        }
+        catch { }
     }
 
     static void SaveSoftwareLevels()

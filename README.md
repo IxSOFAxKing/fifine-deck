@@ -74,3 +74,15 @@ The gear opens the mixer's settings: pick which channels show, choose the tray i
 and open SteelSeries GG. Settings are saved in `%APPDATA%\SonarOSD\mixer.txt`.
 The background follows the same `backdrop.txt` setting as the volume popup.
 
+## Start order after a restart
+
+Brightness keys (and the Home Assistant sync) work through Twinkle Tray. Deck Tools now notices when Twinkle Tray
+starts or finds its monitors and looks at the displays again, so the order programs open in no longer matters.
+To also have the Fifine software open only after Twinkle Tray, Deskmate and SteelSeries GG, run this once
+in PowerShell with all of them open:
+
+    irm https://raw.githubusercontent.com/IxSOFAxKing/fifine-deck/main/startup-order.ps1 | iex
+
+Undo with `$DeckUndo = 1; irm https://raw.githubusercontent.com/IxSOFAxKing/fifine-deck/main/startup-order.ps1 | iex`.
+What happened at the last sign-in is written to `%TEMP%\AdamDeckStartup.log`.
+
